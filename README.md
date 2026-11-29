@@ -25,7 +25,9 @@ name and master version, 0008), `equipment_use_v1`, `deviation_note_v1` (`db/mig
 unit; a machine or room is in use by its batch until the last stage of the batch that names it (or may run in its room) closes, a balance is never in use by a batch, and both views name the step in words
 (`step_name`, 0010 and 0011). `reading_v1` (0024, Tablets round 46) gives every recorded number of a step signed
 done (process parameters and in-process checks, one row per reading) with the master's limits, for Operations'
-continued process verification (`docs/design.md` "Readings for CPV").
+continued process verification (`docs/design.md` "Readings for CPV"). `batch_requirement_v1` (0025) lists what each weigh step
+must dispense (the engine's target and tolerance) for MMS, which dispenses on its balances; the weigh step then takes
+MMS's weighings (`dispense_v1`), not typed (`docs/design.md` "Dispensing in MMS").
 
 ## Develop
 Needs Node 22 and PostgreSQL 17.
