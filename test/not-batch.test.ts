@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { blockProblems } from '../shared/blocks/format.js';
 import { BLOCKS, findBlock } from '../shared/blocks/index.js';
 import { masterChecks } from '../shared/master/checks.js';
+import { evaluate, lineQuantity } from '../shared/engine/values.js';
 import { lineKind } from '../shared/master/kinds.js';
 import type { FormulaLine, MasterDoc, SettingValue, Step } from '../shared/master/schema.js';
 import { api, unplaced } from './engine-fixture.js';
@@ -63,6 +64,21 @@ describe('a formula line on a setting of another kind than the line', () => {
       expect(errors(d).filter((e) => e.includes('a formula line gives'))).toEqual([]);
     }
     expect(errors(api())).toEqual([]);
+  });
+});
+
+describe('a count picked from a formula line of units (end-to-end run 30 Nov 2026)', () => {
+  it('"2 units per batch" is 2 units on the step, in the formula table and the batch record; the count issued is checked against it; the master check has nothing to say', () => {
+    const [d, p] = withStep('container-issue', { material: { formula: 'drum' }, expected: { formula: 'drum' }, enoughLimit: { low: '100', high: '100', unit: '%' } });
+    d.formula.push({ key: 'drum', materialItemId: 'mat-drum', code: 'PKG-DRM', name: 'HDPE drum 25 kg', stage: 'step1', role: 'packing material', quantity: '2', unit: 'units' });
+    const si = d.stages.findIndex((s) => s.key === 'step1');
+    const ti = d.stages[si]!.steps.findIndex((t) => t.key === 'added');
+    const key = { stage: si, sub: 1, step: ti, round: 1 };
+    expect(lineQuantity(d, [], key, d.formula.at(-1)!, false, {})).toMatchObject({ ok: true, value: '2', unit: 'units', shown: '2 units per batch = 2 units' });
+    expect(errors(d).filter((e) => e.startsWith(p))).toEqual([]);
+    const r = evaluate(d, [], key, { lot: 'P26-0018', issued: { value: '2', unit: 'units' } });
+    expect(r.expected).toMatchObject({ ok: true, value: '2', unit: 'units' });
+    expect(r.enough).toMatchObject({ ok: true, check: { pass: true } });
   });
 });
 

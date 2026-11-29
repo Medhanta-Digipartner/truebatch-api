@@ -292,7 +292,13 @@ function settingProblem(doc: MasterDoc, si: number, ti: number, block: Block, bs
     // equivalents in kg or L): a setting of another known kind never takes it (Tablets round 31, where a line is a mass).
     const has = lineKind(line);
     const need = kind === 'quantity' ? neededKind(block, bs.name, settings) : undefined;
-    return need && has && need !== has ? `${bs.label}: a formula line gives its batch quantity (${kindWords(has)}), but this step needs ${kindWords(need)}: type the value` : null;
+    if (need && has && need !== has) return `${bs.label}: a formula line gives its batch quantity (${kindWords(has)}), but this step needs ${kindWords(need)}: type the value`;
+    // End-to-end run 30 Nov 2026: the batch quantity as the engine works it out must be of that kind too (a count of
+    // "2 units per batch" came out as a plain number, which the step's own check refused at batch time).
+    if (!need) return null;
+    const q = lineQuantity(doc, [], { stage: si, sub: 1, step: ti, round: 1 }, line, v.adjusted ?? false, { ...SAMPLE, content: line.adjust?.content?.nominalContent ?? SAMPLE.assay });
+    const got = q.ok ? (q.unit ? findUnit(q.unit)?.kind : 'number') : undefined;
+    return got && got !== need ? `${bs.label}: the batch quantity of ${line.name} works out as ${q.ok ? `${q.value}${q.unit ? ` ${q.unit}` : ''}` : ''} (${kindWords(got)}), but this step needs ${kindWords(need)}: type the value` : null;
   }
   if ('header' in v) return kind === 'quantity' ? null : `A header value is given where a ${kind} is wanted`;
   if ('molar' in v) {

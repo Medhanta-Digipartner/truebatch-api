@@ -201,7 +201,9 @@ export function lineQuantity(doc: MasterDoc, events: readonly StepEvent[], here:
   const perKey = line.eq !== undefined || line.unit === 'L/kg' || line.unit === 'kg/kg';
   if (!perKey) {
     if (!line.quantity || !line.unit) return { ok: false, message: `${line.name} has no quantity in the formula` };
-    q = callTemplate('T8', { mode: 'product', factors: [`${line.quantity} ${line.unit}`, '1'] });
+    // Per unit × 1 keeps the line's own unit, a count too (the product of a count and a plain number is a plain number:
+    // "2 units per batch" came out as 2 with no unit, end-to-end run 30 Nov 2026).
+    q = callTemplate('T8', { mode: 'per unit', perUnit: `${line.quantity} ${line.unit}`, count: '1' });
     if (q.ok) q = { ...q, shown: `${line.quantity} ${line.unit} per batch = ${q.shown.split(' = ').at(-1)}` };
   } else {
     const k = keyInput(doc, line.stage);
