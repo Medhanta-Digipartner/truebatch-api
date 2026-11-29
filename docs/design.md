@@ -33,7 +33,8 @@ and size), not the Batchwright way.
   never later than the date of a lot of the API itself used in the batch (a blend, TA-25). On the batch screen, the
   record and `output_lot_v1`.
 - **Views**: `batch_fact_v1` gives the net kg packed (`good_quantity`, `good_unit` kg) and its yield from the last stage
-  yield; `material_use_v1` counts weighings, liquids charged and containers and labels issued less those counted back;
+  yield; `material_use_v1` counts weighings, liquids charged, the wash of each isolation load (its wash lot and
+  quantity, `0027`) and containers and labels issued less those counted back;
   `output_lot_v1` lists the API (or intermediate) lot of each batch with its net kg, containers, dates and QA release,
   and a recovered-solvent lot for each solvent sent to recovery. Published ids use the prefix `truebatch_api:`.
 

@@ -128,6 +128,18 @@ describe('the engine runs the new blocks like any other', () => {
   });
 });
 
+describe('an isolation load\'s wash is a use of its lot (end-to-end run 30 Nov 2026)', () => {
+  it('each load signed with a wash lot and quantity counts as used of that lot, as material_use_v1 publishes it; a load without its wash lot does not', () => {
+    const doc = using('isolate', { washTarget: '10 L', tolerance: '10' }, { flow: { kind: 'repeat-until', maxRounds: 10 } });
+    const load = (last: string, wash?: object) => ({ machine: { itemId: 'c', code: 'CFG-01', name: 'Centrifuge', version: 1, type: 'centrifuge', room: 'RM-1', area: 'Area' },
+      clothChecked: 'yes', gross: { value: '20', unit: 'kg' }, tare: { value: '1', unit: 'kg' }, liquorTo: 'waste', lastLoad: last, ...wash });
+    const e1 = walk(doc, [], '0.1.0.1', load('no', { lot: 'PW-1', wash: { value: '10', unit: 'L' } }));
+    const e2 = walk(doc, e1, '0.1.0.2', load('no', { wash: { value: '10', unit: 'L' } }));
+    const e3 = walk(doc, e2, '0.1.0.3', load('yes', { lot: 'PW-1', wash: { value: '9.5', unit: 'L' } }));
+    expect(materialUses(doc, openSteps(doc, e3, at(10_000)).steps).map((u) => [u.lot, u.quantity])).toEqual([['PW-1', { value: '10', unit: 'L' }], ['PW-1', { value: '9.5', unit: 'L' }]]);
+  });
+});
+
 describe('the part-filled last container (owner, 19 Nov 2026)', () => {
   const net = (doc: MasterDoc, gross: string) => evaluate(doc, [], { stage: 0, sub: 1, step: 0, round: 1 }, { tare: { value: '2.00', unit: 'kg' }, gross: { value: gross, unit: 'kg' }, labelChecked: 'yes' });
   it('is checked against its minimum in kg, not the nominal fill: 11.60 kg passes a 5.0 kg minimum, 4.00 kg fails it', () => {

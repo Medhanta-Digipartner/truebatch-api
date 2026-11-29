@@ -675,6 +675,33 @@ describe('the views TrueBatch publishes', () => {
     expect((await rows())[0]).toMatchObject({ quantity: '4' });
   });
 
+  it('material_use_v1 gives MMS an isolation load\'s wash (end-to-end run 30 Nov 2026): its lot and quantity once the load is signed, each load; none without the lot', async () => {
+    const [u] = await t.owner<{ id: number }[]>`select id::int from users order by id limit 1`;
+    const doc = { header: { productCode: 'USE-10', productName: 'Wash test' },
+      formula: [{ key: 'pw', materialItemId: 'mat-pw', code: 'SOL-PW', name: 'Purified water' }],
+      stages: [{ key: 's', name: 'Recrystallisation', steps: [{ key: 'iso', block: { id: 'isolate', version: 1 }, settings: { washTarget: { formula: 'pw' }, tolerance: '10' } },
+        { key: 'iso2', block: { id: 'isolate', version: 1 }, settings: { washTarget: '10 L', tolerance: '10' } }] }] };
+    const [v] = await t.owner<{ id: number }[]>`insert into master_versions (version_no, doc, created_by) values (1, ${t.owner.json(doc as never)}, ${u!.id}) returning id::int`;
+    const [b] = await t.owner<{ id: number }[]>`insert into batches (batch_no, master_version_id, issued_by) values ('USE-10', ${v!.id}, ${u!.id}) returning id::int`;
+    const add = (step: number, round: number, kind: string, payload: object) => t.owner`insert into step_events (batch_id, stage, sub, step, round, kind, payload, person_id)
+      values (${b!.id}, 0, 1, ${step}, ${round}, ${kind}, ${t.owner.json(payload as never)}, ${u!.id})`;
+    const rows = async () => t.owner.unsafe(`select lot_number, material_code, quantity::text, unit, step from ${rep()}.material_use_v1 where batch_number = 'USE-10' order by step, event_id`);
+    const load = { gross: { value: '20', unit: 'kg' }, tare: { value: '1', unit: 'kg' }, liquorTo: 'waste', clothChecked: 'yes' };
+    await add(0, 1, 'value', { values: { ...load, lot: 'PW-1', wash: { value: '10', unit: 'L' }, lastLoad: 'no' } });
+    expect(await rows()).toEqual([]);
+    await add(0, 1, 'done', {});
+    await add(0, 2, 'value', { values: { ...load, lot: 'PW-1', wash: { value: '9.5', unit: 'L' }, lastLoad: 'yes' } });
+    await add(0, 2, 'done', {});
+    // A step naming no formula line for its wash: the lot and quantity all the same (MMS counts by the lot); a load
+    // recorded without its wash lot publishes nothing.
+    await add(1, 1, 'value', { values: { ...load, lot: 'PW-2', wash: { value: '10', unit: 'L' }, lastLoad: 'no' } });
+    await add(1, 1, 'done', {});
+    await add(1, 2, 'value', { values: { ...load, wash: { value: '10', unit: 'L' }, lastLoad: 'yes' } });
+    await add(1, 2, 'done', {});
+    expect(await rows()).toEqual([{ lot_number: 'PW-1', material_code: 'SOL-PW', quantity: '10', unit: 'L', step: 's/iso' }, { lot_number: 'PW-1', material_code: 'SOL-PW', quantity: '9.5', unit: 'L', step: 's/iso' },
+      { lot_number: 'PW-2', material_code: null, quantity: '10', unit: 'L', step: 's/iso2' }]);
+  });
+
   it('TA-25 output_lot_v1 (with TA-24, TA-27): the API lot (net kg and containers filled, retest date worked out, released by QA), a recovered-solvent lot at once', async () => {
     const [u] = await t.owner<{ id: number }[]>`select id::int from users order by id limit 1`;
     const doc = { header: { productCode: 'API-9', productItemId: 'mat-api9', productName: 'Lot test API', retestMonths: 36 },
