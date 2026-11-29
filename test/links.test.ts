@@ -733,6 +733,29 @@ describe('the views TrueBatch publishes', () => {
     expect((await lots())[0]).toMatchObject({ retest_on: '2028-03-31' });
   });
 
+  it('TA-25 output_lot_v1 counts the part-filled last container (Fill and label the last container) with the full ones', async () => {
+    const [u] = await t.owner<{ id: number }[]>`select id::int from users order by id limit 1`;
+    const doc = { header: { productCode: 'API-8', productItemId: 'mat-api8', productName: 'Last drum API', retestMonths: 36 }, formula: [],
+      stages: [{ key: 'pack', steps: [{ key: 'fill', block: { id: 'container-fill', version: 1 } }, { key: 'last', block: { id: 'container-fill-last', version: 1 } }] }] };
+    const [v] = await t.owner<{ id: number }[]>`insert into master_versions (version_no, doc, created_by) values (1, ${t.owner.json(doc as never)}, ${u!.id}) returning id::int`;
+    const [b] = await t.owner<{ id: number }[]>`insert into batches (batch_no, master_version_id, issued_by) values ('LOT-2', ${v!.id}, ${u!.id}) returning id::int`;
+    const add = (step: number, kind: string, payload: object, at = '2026-11-18 06:00+00') => t.owner`
+      insert into step_events (batch_id, stage, sub, step, round, kind, payload, person_id, at) values (${b!.id}, 0, 1, ${step}, 1, ${kind}, ${t.owner.json(payload as never)}, ${u!.id}, ${at})`;
+    const lot = async () => (await t.owner.unsafe(`select quantity::text, containers from ${rep()}.output_lot_v1 where batch_number = 'LOT-2'`))[0];
+    const net = (value: string) => ({ values: {}, results: { net: { ok: true, value, unit: 'kg', shown: '' } } });
+    await add(0, 'started', {});
+    await add(0, 'value', net('10.000'));
+    await add(0, 'done', {});
+    // The last drum recorded but not signed: not packed yet.
+    await add(1, 'value', net('7.690'));
+    expect(await lot()).toEqual({ quantity: '10.000', containers: 1 });
+    await add(1, 'done', {});
+    expect(await lot()).toEqual({ quantity: '17.690', containers: 2 });
+    // Sent back: not counted until it is signed done again.
+    await add(1, 'sent_back', {});
+    expect(await lot()).toEqual({ quantity: '10.000', containers: 1 });
+  });
+
   it('batch_fact_v1 names the product and gives the master version as its number', async () => {
     const [f] = await t.owner.unsafe(`select f.family_code, f.product_name, f.master_version from ${rep()}.batch_fact_v1 f
       join batches b on b.batch_no = f.batch_number join master_versions v on v.id = b.master_version_id order by b.id limit 1`);
