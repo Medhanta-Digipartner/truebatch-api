@@ -23,6 +23,7 @@ describe('the LIMS rules (shared/engine/lims.ts): only an approved CoA of this b
   it('TA-21 an approved release CoA of this batch, of the API, may be used; the batch number without case', () => {
     expect(coaRefusal(coa(), batch)).toBeNull();
     expect(coaRefusal(coa({ lotNumber: 'ta260001 ' }), batch)).toBeNull();
+    expect(coaRefusal(coa({ specType: 'Material' }), batch)).toBeNull();
   });
 
   it.each([
@@ -32,6 +33,10 @@ describe('the LIMS rules (shared/engine/lims.ts): only an approved CoA of this b
     ['of another material', { itemMasterId: 'q', itemCode: 'Q' }, 'CoA COA26001 is of Q, not P.'],
     ['of a product sample', { itemKind: 'PRODUCT' }, 'CoA COA26001 is of a product sample, not of batch TA260001.'],
     ['of a stability sample', { purpose: 'stability' }, 'CoA COA26001 is of a stability sample: only the release CoA of batch TA260001 may be used.'],
+    // Fix 30 Nov 2026 (port of the Tablets fix): a release sample tested on the in-process specification (coa_v1.spec_type), or of a lab request.
+    ['on an in-process specification', { specType: 'In-process', specNumber: 'SPEC-IP-P' }, 'CoA COA26001 is on the in-process specification SPEC-IP-P v1: only a CoA on the release specification of batch TA260001 may be used. Ask QC to test the release sample on the release specification in QLIMS.'],
+    ['of a lab request', { requestId: 'TA260001/1.1.4.1' }, 'CoA COA26001 is on in-process request TA260001/1.1.4.1: only a CoA on the release specification of batch TA260001 may be used. Ask QC to test the release sample on the release specification in QLIMS.'],
+    ['of an in-process sample', { purpose: 'in_process', specType: 'In-process' }, 'CoA COA26001 is of an in-process sample: only the release CoA of batch TA260001 may be used.'],
   ] as [string, Partial<Coa>, string][])('TA-21 a CoA %s may not be used', (_, o, why) => {
     expect(coaRefusal(coa(o), batch)).toBe(why);
   });
@@ -149,6 +154,18 @@ describe('QC approval of the batch with its CoA from LIMS', () => {
     expect((await approve(stability)).json()).toMatchObject({ error: 'not_in_lims', problems: [`CoA ${stability} is of a stability sample: only the release CoA of batch ${b.batchNo} may be used.`] });
     const other = `COA26${String(Number(good.slice(5)) + 4).padStart(3, '0')}`;
     expect((await approve(other)).json()).toMatchObject({ error: 'not_in_lims', problems: [`${other} is not an approved CoA of batch ${b.batchNo} in QLIMS: pick one.`] });
+  });
+
+  it('fix 30 Nov 2026: a release CoA on an in-process specification (coa_v1.spec_type, appended by QLIMS) is not offered and is refused in words', async () => {
+    const ip = await decided(b.batchNo);
+    await t.owner.unsafe(`alter table ${L}.coa_v1 add column if not exists spec_type text`);
+    try {
+      await t.owner.unsafe(`update ${L}.coa_v1 set spec_type = 'In-process', spec_number = 'SPEC-IP-1' where coa_number = $1`, [ip]);
+      expect((await picks(b.id, '')).coas.map((c) => c.coaNumber)).toEqual([good]);
+      expect((await approve(ip)).json()).toMatchObject({ error: 'not_in_lims', problems: [`CoA ${ip} is on the in-process specification SPEC-IP-1 v2: only a CoA on the release specification of batch ${b.batchNo} may be used. Ask QC to test the release sample on the release specification in QLIMS.`] });
+    } finally {
+      await t.owner.unsafe(`alter table ${L}.coa_v1 drop column if exists spec_type`);
+    }
   });
 
   it('TA-21 the picked CoA is kept with the approval (signed with it), on the release screen and in the PDF', async () => {
