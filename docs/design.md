@@ -110,7 +110,11 @@ answering) or **ok**.
   solvent as `solvent`, a packing material as `packing` (ROLE_OF). Only the weigh step is dispensed in MMS: a liquid
   charged by flowmeter, level or weight (charge-liquid) is measured at the vessel. The target is kept in the
   insert-only `batch_requirement` when it changes: at issue, after every action and once a minute for every unfinished
-  batch (`server/dispense.ts`). MMS publishes each weighing (`report.dispense_v1`), read through the MMS link; while
+  batch (`server/dispense.ts`). MMS publishes each weighing (`report.dispense_v1`; appended `simulated` and `product`),
+  read through the MMS link: only this product's rows (`product` = the manifest's product name, `truebatch_api`), and of
+  those only the weighings that count: dispensed, not cancelled, and not refused by QA in MMS (`typed_qa_refused`,
+  `outside_qa_refused`: their stock went back). A weighing on a simulated balance is refused outside a demo
+  installation; in a demo (`TRUEBATCH_DEMO=1`) it is taken and the record says "SIMULATED BALANCE, demo". While
   TrueBatch may read it, the weigh step takes the lot, the balance and the sums of the gross and tare weights from there
   ("Take from MMS"), each converted exactly to kg (a weight in L or any other kind is refused, never turned into a mass
   through a density), never typed. Refused in words: no weighing yet, another material, two lots, not the lot the
