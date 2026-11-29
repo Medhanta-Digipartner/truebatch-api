@@ -6,6 +6,8 @@ import { afterUndo, counts, inUnit, lineKeys, requirements, ROLE_OF, taken, targ
 import { masterSchema, type MasterDoc } from '../shared/master/schema.js';
 import { call, freshApp, login, proofFor, seedUser, TEST_DATABASE_URL, type TestApp } from './helpers.js';
 import { api as apiMaster, ev } from './engine-fixture.js';
+import { evaluate } from '../shared/engine/values.js';
+import { headline } from '../shared/engine/plain.js';
 
 // Dispensing in MMS (owner, 29 Nov 2026): TrueBatch publishes what each weighing step must dispense
 // (report.batch_requirement_v1, the engine's own target) and the weighing step takes MMS's weighings
@@ -48,14 +50,31 @@ describe('the requirement and the weighings, worked out in the engine', () => {
     const none = requirements(apiMaster(), [], new Date());
     // A reagent is published as excipient, the starting material as api (ROLE_OF).
     expect(none.map((r) => [r.lineKey, r.target, r.unit, r.tolerance, r.targetLot, r.role])).toEqual([
-      ['naoh', '10', 'kg', '0.5', null, 'excipient'], ['ksm', null, null, '0.5', null, 'api'], ['amine', null, null, '0.5', null, 'excipient']]);
+      ['naoh', '10.000', 'kg', '0.5', null, 'excipient'], ['ksm', null, null, '0.5', null, 'api'], ['amine', null, null, '0.5', null, 'excipient']]);
     expect(none[0]).toMatchObject({ stepKey: '0.1.0.1', stepName: 'Base solution › Weigh a material: Sodium hydroxide', materialCode: 'MAT-003', materialMasterId: 'mat-nao' });
     const lot = { lot: 'KSM-1', assay: { value: '99.1', unit: '%' }, lod: { value: '0.4', unit: '%' } };
     const ksm = requirements(apiMaster(), [ev('started', '1.1.0.1'), ev('value', '1.1.0.1', { payload: { values: lot } })], new Date()).find((r) => r.lineKey === 'ksm')!;
     // 80.0 kg per batch × 100 / (99.1 × (100 − 0.4) / 100) on the dried basis.
     expect(ksm).toMatchObject({ targetLot: 'KSM-1', unit: 'kg' });
-    expect(Number(ksm.target)).toBeCloseTo(80 * 100 / (99.1 * 0.996), 9);
+    // Fix 30 Nov 2026: published as weighed and checked (3 decimals, at least 4 significant figures), never 50 digits.
+    expect(ksm.target).toBe((80 * 100 / (99.1 * 0.996)).toFixed(3));
     expect(ROLE_OF).toEqual({ 'starting material': 'api', reagent: 'excipient', catalyst: 'excipient', 'processing aid': 'excipient', solvent: 'solvent', 'packing material': 'packing' });
+  });
+
+  it('fix 30 Nov 2026 (port of TL260009): a small target is published and checked as the step shows it (4 significant figures), so MMS and TrueBatch agree', () => {
+    const d = apiMaster();
+    // A reagent line of 0.020140743… kg for the batch.
+    d.formula.find((l) => l.key === 'naoh')!.quantity = '0.020140743515687';
+    const [r] = requirements(d, [], new Date());
+    expect([r!.target, r!.unit]).toEqual(['0.02014', 'kg']);
+    const at = (net: string) => evaluate(d, [ev('started', '0.1.0.1'), ev('value', '0.1.0.1', { payload: { values: { gross: { value: net, unit: 'kg' }, tare: { value: '0', unit: 'kg' } } } })], { stage: 0, sub: 1, step: 0, round: 1 },
+      { gross: { value: net, unit: 'kg' }, tare: { value: '0', unit: 'kg' } });
+    const out = at('0.0200');
+    expect(out.target).toMatchObject({ toWeigh: '0.02014' });
+    expect(headline(out.target!)).toBe('0.02014 kg');
+    // 0.0200 kg against 0.02014 kg is −0.7 %: out of ± 0.5 % (MMS, reading the published 0.02014 kg, says the same).
+    expect(out.netCheck).toMatchObject({ check: { pass: false, shown: expect.stringMatching(/^0\.0200+ kg is -0\.7 % from 0\.02014 kg \(target\); limit ± 0\.5 %: OUT OF LIMITS$/) } });
+    expect(at('0.02005').netCheck).toMatchObject({ check: { pass: true } });
   });
 
   it('target_reason: why a target is not known yet, in words for the booth; null once it is', () => {
@@ -232,7 +251,7 @@ describe('batch_requirement_v1: what each weighing step must dispense, read by M
     const b = await issue();
     const rows = await published(b.batchNo);
     expect(rows.map((r) => [r.line_key, r.step_key, r.material_code, r.role, r.target_quantity, r.unit, r.tolerance_pct, r.target_lot_number, r.dispensed, r.target_reason])).toEqual([
-      ['naoh', '0.1.0.1', 'MAT-003', 'excipient', '10', 'kg', '0.5', null, false, null],
+      ['naoh', '0.1.0.1', 'MAT-003', 'excipient', '10.000', 'kg', '0.5', null, false, null],
       ['ksm', '1.1.0.1', 'MAT-001', 'api', null, null, '0.5', null, false, "lot not picked yet in the batch record (target depends on the lot's assay)"],
       ['amine', '1.1.1.1', 'MAT-002', 'excipient', null, null, '0.5', null, false, "lot not picked yet in the batch record (target depends on the lot's assay)"]]);
     // target_reason is the view's last column (columns are only ever added at the end).
@@ -263,7 +282,7 @@ describe('batch_requirement_v1: what each weighing step must dispense, read by M
     const s = await stepOf(b.id, '1.1.0.1');
     const ksm = (await published(b.batchNo)).find((r) => r.line_key === 'ksm')!;
     expect(ksm).toMatchObject({ target_lot_number: 'API-OK', unit: 'kg', target_reason: null });
-    expect(ksm.target_quantity).toBe(s.results.target!.value);
+    expect(ksm.target_quantity).toBe((s.results.target as { toWeigh?: string }).toWeigh);
     // The amine's equivalents are adjusted with its own lot's assay: not known until its lot is recorded.
     const amine = (await published(b.batchNo)).find((r) => r.line_key === 'amine')!;
     expect(amine).toMatchObject({ target_quantity: null, target_lot_number: null, target_reason: "lot not picked yet in the batch record (target depends on the lot's assay)" });
@@ -411,7 +430,7 @@ describe('the weighing step with the MMS link off', () => {
     expect(s.values).toMatchObject({ gross: { value: '11.350', unit: 'kg' }, tare: { value: '1.350', unit: 'kg' } });
     expect(s.source.gross).toBeUndefined();
     expect((await done(b.id, '0.1.0.1', off)).statusCode).toBe(200);
-    expect((await published(b.batchNo, off)).map((r) => [r.line_key, r.target_quantity, r.dispensed])).toEqual([['naoh', '10', true], ['ksm', null, false], ['amine', null, false]]);
+    expect((await published(b.batchNo, off)).map((r) => [r.line_key, r.target_quantity, r.dispensed])).toEqual([['naoh', '10.000', true], ['ksm', null, false], ['amine', null, false]]);
   });
 });
 

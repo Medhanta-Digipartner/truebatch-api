@@ -2,7 +2,7 @@
  * Recorded values and the results of the block's calculations. Every GMP number comes from the templates library:
  * this file only picks the inputs (fields, settings, earlier steps, formula lines) and calls the templates.
  */
-import { Dec, findUnit, type Outcome, type Q, type ResultValue } from '../templates/index.js';
+import { Dec, findUnit, roundedText, type Outcome, type Q, type ResultValue } from '../templates/index.js';
 import { findBlock, type Block, type BlockField } from '../blocks/index.js';
 import type { FormulaLine, Limit, MasterDoc, SettingValue, Step } from '../master/schema.js';
 import { callTemplate } from './templates.js';
@@ -320,6 +320,15 @@ export function evaluate(doc: MasterDoc, events: readonly StepEvent[], key: Step
     const q = asQ(r);
     if (q) inputs[c.name] = q;
     if (r.ok) asResults[c.name] = { ok: true, value: new Dec(r.value), unit: r.unit };
+  }
+  // Fix 30 Nov 2026: a target a weighing is checked around (C1 with a number of centreDecimals: the weigh block, which
+  // MMS dispenses) carries the figure it is weighed to, rounded as the check rounds it (series.ts roundedCentre): shown
+  // as the target and published to MMS (dispense.ts requirements). 'unit' (a liquid charged at the vessel) is display only.
+  for (const c of block.calcs) {
+    const around = c.template === 'C1' ? (c.args as { around?: { centre?: unknown; centreDecimals?: number | 'unit' } }).around : undefined;
+    const name = typeof around?.centre === 'string' && around.centre.startsWith('$') ? around.centre.slice(1) : undefined;
+    const r = name ? results[name] : undefined;
+    if (typeof around?.centreDecimals === 'number' && r?.ok) results[name!] = { ...r, toWeigh: roundedText(new Dec(r.value), '', around.centreDecimals) };
   }
   return results;
 }
