@@ -108,7 +108,9 @@ answering) or **ok**.
   the lot is recorded here, a step not applicable, and a target per kg or by equivalents of the key input until
   that key input is charged in this batch: MMS never dispenses on the planned key input), `tolerance_pct`, `target_lot_number` (set when the target was worked
   out with that lot's certificate values), `dispensed` (the step is signed done), `read_at`, `data_as_of`, and (`0026`) `target_reason`: null when the target
-  is set, else why not yet, in words for the booth (`shared/engine/dispense.ts` targetReason). `role` is the
+  is set, else why not yet, in words for the booth (`shared/engine/dispense.ts` targetReason), and (`0029`, as every
+  TrueBatch edition) `undone_at` and `undo_reason`: when the weighing step was last undone and the reason signed;
+  always null here, as this edition has no undo of a signed step. `role` is the
   agreed list: a starting material is published as `api`, a reagent, catalyst or processing aid as `excipient`, a
   solvent as `solvent`, a packing material as `packing` (ROLE_OF). Only the weigh step is dispensed in MMS: a liquid
   charged by flowmeter, level or weight (charge-liquid) is measured at the vessel. The target is kept in the
