@@ -104,8 +104,10 @@ answering) or **ok**.
   `product_master_id`, `batch_status` (as `batch_fact_v1.status`), `step_key`, `step_name`, `material_code`,
   `material_master_id`, `role`, `target_quantity` and `unit` (the engine's own target: per batch, per kg of the stage's
   key input or by equivalents, adjusted as the line says; null while it cannot be worked out: a target of the lot before
-  the lot is recorded here, a step not applicable), `tolerance_pct`, `target_lot_number` (set when the target was worked
-  out with that lot's certificate values), `dispensed` (the step is signed done), `read_at`, `data_as_of`. `role` is the
+  the lot is recorded here, a step not applicable, and a target per kg or by equivalents of the key input until
+  that key input is charged in this batch: MMS never dispenses on the planned key input), `tolerance_pct`, `target_lot_number` (set when the target was worked
+  out with that lot's certificate values), `dispensed` (the step is signed done), `read_at`, `data_as_of`, and (`0026`) `target_reason`: null when the target
+  is set, else why not yet, in words for the booth (`shared/engine/dispense.ts` targetReason). `role` is the
   agreed list: a starting material is published as `api`, a reagent, catalyst or processing aid as `excipient`, a
   solvent as `solvent`, a packing material as `packing` (ROLE_OF). Only the weigh step is dispensed in MMS: a liquid
   charged by flowmeter, level or weight (charge-liquid) is measured at the vessel. The target is kept in the

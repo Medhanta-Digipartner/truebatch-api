@@ -176,6 +176,16 @@ function actualKey(doc: MasterDoc, events: readonly StepEvent[], here: StepKey, 
   }
   return { q: k.planned, actual: false, text: k.planned };
 }
+/**
+ * Dispensing in MMS: whether a line charged per kg or by equivalents of its stage's key input has the key input as
+ * charged in this batch (the starting material's net weight, or the yield of the intermediate's stage), not only as
+ * planned; null for a line per batch. The key input's name comes with it.
+ */
+export function keyInputCharged(doc: MasterDoc, events: readonly StepEvent[], here: StepKey, line: FormulaLine): { charged: boolean; name: string } | null {
+  if (line.eq === undefined && line.unit !== 'L/kg' && line.unit !== 'kg/kg') return null;
+  const k = keyInput(doc, line.stage);
+  return { charged: !!k && actualKey(doc, events, here, k, []).actual, name: k?.name ?? 'the key input' };
+}
 /** A formula line's quantity as the master writes it: "1.20 eq", "250.0 kg", "5.0 L/kg of the key input". */
 export const formulaText = (l: FormulaLine): string => (l.eq !== undefined ? `${l.eq} eq${l.unit === 'L' ? ' (as a volume)' : ''}`
   : l.quantity && l.unit ? `${l.quantity} ${l.unit}${l.unit.includes('/') ? ' of the key input' : ''}` : '(not set)');

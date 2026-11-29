@@ -15,7 +15,7 @@ import type { FormulaLine, MasterDoc, Step } from '../master/schema.js';
 import { convert, Dec, findUnit } from '../templates/index.js';
 import { openSteps, stepPlace } from './batch.js';
 import { keyId, type StepEvent, type StepKey } from './state.js';
-import { evaluate } from './values.js';
+import { evaluate, keyInputCharged } from './values.js';
 
 /**
  * The weighing blocks MMS dispenses for (gross − tare = net against a target), and the result that is their target. In
@@ -37,6 +37,8 @@ export const ROLE_OF: Readonly<Record<string, 'api' | 'excipient' | 'solvent' | 
 export interface Requirement {
   key: StepKey; lineKey: string; stepKey: string; stepName: string; materialCode: string; materialMasterId: string; role: string;
   target: string | null; unit: string | null; tolerance: string | null; targetLot: string | null;
+  // Why the target is not known yet, in words for the person at the MMS booth; null when it is.
+  reason: string | null;
 }
 
 const formulaOf = (st: Step) => Object.values(st.settings).find((v): v is { formula: string; adjusted?: boolean } => typeof v === 'object' && v !== null && 'formula' in v);
@@ -96,11 +98,30 @@ export function requirements(doc: MasterDoc, events: readonly StepEvent[], now: 
     if (!lineKey || !st || !line || !findBlock(st.block)) return [];
     const ofLot = targetOfLot(doc, st);
     const lot = typeof v.values.lot === 'string' ? v.values.lot : null;
-    const r = v.state === 'not_applicable' || (ofLot && !lot) ? undefined : evaluate(doc, events, v.key, v.values)[WEIGHED[st.block.id]!];
+    // A line per kg or by equivalents of the stage's key input: the engine works it out on the planned key input until the
+    // key input is charged; MMS dispenses it only on the key input as charged in this batch, never on the plan.
+    const key = keyInputCharged(doc, events, v.key, line);
+    const keyWait = !!key && !key.charged;
+    const r = v.state === 'not_applicable' || (ofLot && !lot) || keyWait ? undefined : evaluate(doc, events, v.key, v.values)[WEIGHED[st.block.id]!];
+    const reason = r?.ok ? null : targetReason(doc, st, v.state === 'not_applicable', ofLot && !lot, keyWait ? key!.name : null);
     const tolerance = typeof st.settings.tolerance === 'string' && /^\d+(\.\d+)?$/.test(st.settings.tolerance.trim()) ? st.settings.tolerance.trim() : null;
     return [{ key: v.key, lineKey, stepKey: v.id, stepName: stepPlace(doc, v.key), materialCode: line.code, materialMasterId: line.materialItemId, role: ROLE_OF[line.role] ?? 'excipient',
-      target: r?.ok ? r.value : null, unit: r?.ok ? r.unit : null, tolerance, targetLot: r?.ok && ofLot ? lot : null }];
+      target: r?.ok ? r.value : null, unit: r?.ok ? r.unit : null, tolerance, targetLot: r?.ok && ofLot ? lot : null, reason }];
   });
+}
+
+/**
+ * Why a weighing step's target is not known yet (batch_requirement_v1.target_reason), in short plain words MMS shows at
+ * the booth. `noLot`: a target of the lot whose lot is not recorded yet; `keyInput`: the name of the key input a target
+ * per kg or by equivalents waits for (not charged in this batch yet).
+ */
+export function targetReason(doc: MasterDoc, st: Step, notApplicable: boolean, noLot: boolean, keyInput: string | null = null): string {
+  if (notApplicable) return 'step not applicable for this batch';
+  const a = weighedLine(doc, st)?.adjust;
+  if (noLot) return `lot not picked yet in the batch record (target depends on the lot's ${a?.potency ? 'assay' : 'content'})`;
+  if (keyInput) return `per-kg or equivalents target: needs the key input quantity (${keyInput}) charged in the batch record`;
+  if (formulaOf(st)?.adjusted && (a?.potency || a?.content)) return "lot's certificate values not complete yet in the batch record";
+  return 'not worked out yet in the batch record';
 }
 
 /** One weighing MMS made against a line (report.dispense_v1). Numbers as MMS wrote them. */
