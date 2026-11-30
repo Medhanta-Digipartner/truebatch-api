@@ -9,6 +9,7 @@ import { Dec } from '../templates/index.js';
 import type { Stored, Value } from './values.js';
 import type { StepView } from './batch.js';
 import type { Source } from './links.js';
+import { sinceUndo } from './state.js';
 
 // The blocks whose material the other products read as used (material_use_v1 of both products). An isolation load's
 // wash too (end-to-end run 30 Nov 2026: db/migrations/0027).
@@ -17,7 +18,8 @@ export const MATERIAL_USE = ['weigh', 'charge-liquid', 'pack-material-issue', 'c
 type Q = { value: string; unit: string };
 const isQ = (v: Value | undefined): v is Q => typeof v === 'object' && !Array.isArray(v) && 'value' in v && 'unit' in v;
 const material = (st: Step) => { const m = st.settings.material; return typeof m === 'object' && m !== null && 'formula' in m ? m.formula : undefined; };
-const done = (v: StepView) => v.events.some((e) => e.kind === 'done');
+// Signed done since it was last undone ("Undo: weigh another lot"), as material_use_v1 lists it.
+const done = (v: StepView) => sinceUndo(v.events).some((e) => e.kind === 'done');
 
 /**
  * The quantity a step takes from its lot: the net weight of a weighing (when worked out); the quantity of a liquid
