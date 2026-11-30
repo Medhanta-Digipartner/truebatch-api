@@ -23,6 +23,8 @@ export const isolate: Block = {
     { name: 'washTarget', label: 'Wash quantity per load', kind: 'quantity', optional: true },
     { name: 'tolerance', label: 'Wash tolerance (± %)', kind: 'number', optional: true },
     { name: 'solvent', label: 'Solvent recovered (formula line)', kind: 'material', optional: true },
+    // Loop round 1 (30 Nov 2026): the wash lot's material, when the wash per load is typed (master checks).
+    { name: 'washSolvent', label: 'Wash solvent (formula line)', kind: 'material', optional: true },
   ],
   calcs: [
     { name: 'clothCheck', label: 'Filter cloth checked', template: 'C4', args: { question: 'Filter cloth intact', answers: ['$clothChecked'], expected: ['yes'] } },

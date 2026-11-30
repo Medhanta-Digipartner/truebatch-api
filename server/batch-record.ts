@@ -3,7 +3,7 @@
 // is struck through and kept with the reason, the person and the time.
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces.js';
 import { findBlock, type Block } from '../shared/blocks/index.js';
-import { materialLines, type Step } from '../shared/master/schema.js';
+import { stepLine, stepLineKey, type Step } from '../shared/master/schema.js';
 import { formulaText, retestDate, batchView, deviations, exceptions, exceptionText, NOTE_EVENTS, deviationNumber, deviationText, fieldLabel, handFields, lateItems, lineQuantity, notYetText, cutShort, terminatedText, TERMINATED_STATE, openSteps, PROVIDER_NAME, deviationStatusWords, stepTitle, unitName, headline, limitOf, withoutVerdict, statusWords, CERTIFICATE, handWhy, trainingOf, trainingText, trainingTyped, skillText, qcReportText, roomLines, ROOM_CLEARANCE, MATERIAL_USE, usedQuantity, type DeviationStatus, type EventKind, type Source, type Stored, type StepView, type Value } from '../shared/engine/index.js';
 import type { LoadedBatch } from './routes/batches.js';
 import { pageFrame, plant, runs } from './pdf.js';
@@ -65,8 +65,8 @@ export function batchRecordDoc(r: RecordInput, by: string, printedAt = new Date(
   const stepOf = (v: StepView) => doc.stages[v.key.stage]!.steps[v.key.step]!;
   // Master data's unit of a step's material.
   const unitOf = (v: StepView) => {
-    const m = Object.values(stepOf(v).settings).find((x): x is { formula: string } => typeof x === 'object' && 'formula' in x);
-    return m && r.units?.get(materialLines(doc).find((l) => l.key === m.formula)?.materialItemId ?? '');
+    const m = stepLine(doc, stepOf(v));
+    return m && r.units?.get(m.materialItemId);
   };
   const stepName = (v: StepView) => {
     const s = doc.stages[v.key.stage]!;
@@ -99,14 +99,15 @@ export function batchRecordDoc(r: RecordInput, by: string, printedAt = new Date(
 
   // The formula, with the lots and the quantities used: every step that takes the line from a lot (end-to-end batch
   // TA260006: the purified water charged, the drums and the labels issued were missing; only the weighings were listed).
+  // Loop round 1 (30 Nov 2026): the line a step takes its lot from (stepLineKey: an isolation load's wash under its wash
+  // solvent); a weighing is a weighing step (labels issued are an issue: their count, not "not weighed yet").
   content.push(heading('Formula'));
   content.push(table([150, 90, 70, 80, '*'], ['Material', 'Stage · role', 'Formula', 'Batch quantity', 'Lots and quantities used'], doc.formula.map((l) => {
     const q = lineQuantity(doc, [], { stage: 0, sub: 1, step: 0, round: 1 }, l, false, {});
-    const used = steps.filter((v) => Object.values(stepOf(v).settings).some((s) => typeof s === 'object' && 'formula' in s && s.formula === l.key)
-      && (findBlock(stepOf(v).block)?.gmp === 'weighing' || MATERIAL_USE.includes(stepOf(v).block.id)));
+    const used = steps.filter((v) => stepLineKey(stepOf(v)) === l.key && MATERIAL_USE.includes(stepOf(v).block.id));
     return [small(`${l.code} · ${l.name}`), small(`${doc.stages.find((x) => x.key === l.stage)?.name ?? l.stage} · ${l.role}`), small(formulaText(l)), small(endOf(q)),
       small(used.map((v) => {
-        if (findBlock(stepOf(v).block)?.gmp === 'weighing') {
+        if (stepOf(v).block.id === 'weigh') {
           const net = v.results.net;
           if (!net) return `${notYet('weighed')} · ${stepName(v)}`;
           const target = v.results.target?.ok ? v.results.target : undefined;
@@ -209,13 +210,18 @@ export function batchRecordDoc(r: RecordInput, by: string, printedAt = new Date(
   return pageFrame(`TrueBatch API · ${record} ${r.batch.batchNo} · ${h.productCode} ${h.productName}`, by, content, printedAt, demo);
 }
 
+// Loop round 1 (30 Nov 2026): containers counted are said as containers ("1 container", not "1 units").
+const countText = (name: string, v: Value | undefined) => {
+  if (name !== 'recoveryContainers' || typeof v !== 'object' || Array.isArray(v) || !('value' in v) || v.unit !== 'units') return null;
+  return `${v.value} container${v.value === '1' ? '' : 's'}`;
+};
 /** The recorded values; a corrected value shows the original struck through, the reason, the person and the time. */
 function valueLines(block: Block, v: StepView, who: (id: number | null) => string, stockUnit?: string): Content[] {
   // Label answers typed while a link was off stay in the record when the link gives the value again.
   const names = new Set([...block.fields, ...handFields(block.fields, v.source)].map((f) => f.name).concat(Object.keys(v.values), v.replaced.map((x) => x.field)));
   return [...names].filter((name) => v.values[name] !== undefined || v.replaced.some((x) => x.field === name)).map((name) => {
     const changes = v.replaced.filter((x) => x.field === name);
-    const now = runs(`${fieldLabel(block.fields, name)}: ${valueText(v.values[name], stockUnit)}${name in CERTIFICATE ? certificateText(v.source[name]) : sourceText(v.source[name])}`);
+    const now = runs(`${fieldLabel(block.fields, name)}: ${countText(name, v.values[name]) ?? valueText(v.values[name], stockUnit)}${name in CERTIFICATE ? certificateText(v.source[name]) : sourceText(v.source[name])}`);
     if (!changes.length) return { text: now, fontSize: 7.5 };
     return { stack: [
       { text: [...now, { text: '  CHANGED', bold: true, color: RED }], fontSize: 7.5 },

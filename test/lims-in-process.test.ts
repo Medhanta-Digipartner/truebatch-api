@@ -327,8 +327,8 @@ describe('Tablets round 45: in-process test codes unique within the product (lab
   it('the master check says a repeated in-process block must be mapped in LIMS for each occurrence (info, never blocking)', () => {
     const d = api();
     expect(masterChecks(d).filter((p) => p.level === 'info').map((p) => [p.path, p.message])).toEqual([
-      ['stages[1].steps[3]', "Process to an end point is in this master 2 times: this step's in-process test is react.ipcResult@1. QLIMS specification must map each occurrence"],
-      ['stages[2].steps[0]', "Process to an end point is in this master 2 times: this step's in-process test is react.ipcResult@2. QLIMS specification must map each occurrence"],
+      ['stages[1].steps[3]', 'Process to an end point is in this master 2 times: this step is occurrence 1 (in-process test: IPC result). The QLIMS specification must map each occurrence.'],
+      ['stages[2].steps[0]', 'Process to an end point is in this master 2 times: this step is occurrence 2 (in-process test: IPC result). The QLIMS specification must map each occurrence.'],
     ]);
     // A reaction without an IPC unit (TLC or visual end point) opens no request: nothing to map.
     delete d.stages[2]!.steps[0]!.settings.ipcUnit;

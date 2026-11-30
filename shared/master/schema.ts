@@ -172,5 +172,23 @@ export type Answer = z.infer<typeof answerSchema>;
 /** Every material a step may name: the formula lines. */
 export const materialLines = (doc: MasterDoc): FormulaLine[] => doc.formula;
 
+const formulaKey = (v: unknown) => (typeof v === 'object' && v !== null && 'formula' in v ? (v as { formula: string }).formula : undefined);
+/**
+ * The formula line (its key) a step takes its material from: its setting that names one. An isolation load's wash is a
+ * lot of its wash solvent (loop round 1, 30 Nov 2026: the wash had no material when the wash per load was typed): the
+ * line the master names as wash solvent, else the one of its wash quantity, else (older masters) its solvent recovered.
+ * As db/migrations/0035 (material_use_v1).
+ */
+export function stepLineKey(st: Pick<Step, 'block' | 'settings'>): string | undefined {
+  if (st.block.id === 'isolate') return formulaKey(st.settings.washSolvent) ?? formulaKey(st.settings.washTarget) ?? formulaKey(st.settings.solvent);
+  for (const v of Object.values(st.settings)) { const k = formulaKey(v); if (k) return k; }
+  return undefined;
+}
+/** The formula line a step takes its material from (stepLineKey). */
+export const stepLine = (doc: MasterDoc, st: Pick<Step, 'block' | 'settings'>): FormulaLine | undefined => {
+  const k = stepLineKey(st);
+  return k === undefined ? undefined : materialLines(doc).find((l) => l.key === k);
+};
+
 export const MASTER_STATES = ['draft', 'in_review', 'approved', 'effective', 'retired'] as const;
 export type MasterState = (typeof MASTER_STATES)[number];

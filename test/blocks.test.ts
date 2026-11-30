@@ -4,6 +4,7 @@ import { blockProblems } from '../shared/blocks/format.js';
 import { doneProblems, evaluate, materialUses, openSteps, parseKey, type StepEvent, type Value } from '../shared/engine/index.js';
 import { readValue } from '../shared/engine/values.js';
 import { masterChecks } from '../shared/master/checks.js';
+import { batchRecordDoc, type RecordInput } from '../server/batch-record.js';
 import type { MasterDoc } from '../shared/master/schema.js';
 import { at, ev, small, unplaced } from './engine-fixture.js';
 // The problems, without the rooms a stage must name (TA-11): the fixtures name none.
@@ -28,7 +29,7 @@ const NEW: [string, Record<string, unknown>, object?][] = [
   ['distil-dry', { temperatureLimit: { low: '40', high: '60', unit: '°C' } }, { everyMinutes: 30, flow: { kind: 'repeat-until', maxRounds: 40 } }],
   ['filter-keep', {}],
   ['column', { eluent: { formula: 'x' }, resultUnit: '%', resultLimit: { low: '95', unit: '%' } }, { flow: { kind: 'repeat-until', maxRounds: 50 } }],
-  ['isolate', { washTarget: '50 L', tolerance: '5' }, { flow: { kind: 'repeat-until', maxRounds: 20 } }],
+  ['isolate', { washTarget: '50 L', tolerance: '5', washSolvent: { formula: 'x' } }, { flow: { kind: 'repeat-until', maxRounds: 20 } }],
   ['dry', { lodLimit: { high: '0.5', unit: '%' } }, { flow: { kind: 'repeat-until', maxRounds: 10 } }],
   ['sieve', {}],
   ['sub-batch-combine', { accountabilityLimit: pct('99.0', '100.5') }],
@@ -171,5 +172,55 @@ describe('the part-filled last container (owner, 19 Nov 2026)', () => {
   });
   it('starts as a QA hold, so QA checks the container and releases it on the step', () => {
     expect(findBlock({ id: 'container-fill-last', version: 1 })!.qaHold).toBe(true);
+  });
+});
+
+describe('loop round 1 (30 Nov 2026): the wash material, labels issued and solvent sent to recovery', () => {
+  const cfg = { itemId: 'c', code: 'CFG-01', name: 'Centrifuge', version: 1, type: 'centrifuge', room: 'RM-1', area: 'Area' };
+  const load = (o: Record<string, Value>) => ({ machine: cfg, clothChecked: 'yes', gross: kg('20'), tare: kg('1'), liquorTo: 'waste', lastLoad: 'yes', ...o });
+  const text = (c: unknown): string => {
+    if (typeof c === 'string') return c;
+    if (Array.isArray(c)) return c.map(text).join('');
+    if (!c || typeof c !== 'object') return '';
+    const o = c as { text?: unknown; stack?: unknown[]; table?: { body: unknown[][] } };
+    if (o.stack) return o.stack.map(text).join('\n');
+    if (o.table) return o.table.body.map((r) => r.map((x) => text(x).trim()).join(' | ')).join('\n');
+    return text(o.text);
+  };
+  const record = (doc: MasterDoc, events: StepEvent[]) => text(batchRecordDoc({ doc, events: events.map((e) => ({ ...e, personName: 'Op' })), batchEvents: [], now: at(10_000),
+    batch: { id: 1, batchNo: 'TA-1', masterVersionId: 1, issuedBy: 1, issuedAt: at(0) }, versionNo: 1, issuedByName: 'Op', signatures: [] } as RecordInput, 'VIEWER').content);
+
+  it('a wash per load typed needs the wash solvent (formula line); the wash is then a use of that line, listed under it in the record', () => {
+    const typed = using('isolate', { washTarget: '10 L', tolerance: '10' }, { flow: { kind: 'repeat-until', maxRounds: 10 } });
+    expect(checks(typed).map((p) => `${p.path}: ${p.message}`)).toEqual(['stages[0].steps[0].settings.washSolvent: The wash per load is set: choose the wash solvent (formula line), so the wash is taken from a lot of that material']);
+    const doc = using('isolate', { washTarget: '10 L', tolerance: '10', washSolvent: { formula: 'x' } }, { flow: { kind: 'repeat-until', maxRounds: 10 } });
+    expect(checks(doc)).toEqual([]);
+    const e = walk(doc, [], '0.1.0.1', load({ lot: 'PW-1', wash: { value: '10', unit: 'L' } }));
+    expect(record(doc, e)).toContain('Lot PW-1: 10 L · 1.1 Isolate in loads: M');
+  });
+
+  it('labels issued are listed with their count, not as "not weighed yet"', () => {
+    const doc = using('pack-material-issue', { material: { formula: 'x' }, unit: 'units' });
+    const e = walk(doc, [], '0.1.0.1', { lot: 'L-1', issued: { value: '4', unit: 'units' }, matches: 'yes' });
+    const r = record(doc, e);
+    expect(r).toContain('Lot L-1: 4 units · 1.1 Issue M (M)');
+    expect(r).not.toContain('not weighed yet');
+  });
+
+  it('a step sends its solvent to recovery only when the formula line names its recovered material; the record says containers', () => {
+    const doc = using('isolate', { washTarget: '10 L', tolerance: '10', washSolvent: { formula: 'x' }, solvent: { formula: 'x' } }, { flow: { kind: 'repeat-until', maxRounds: 10 } });
+    expect(checks(doc).map((p) => `${p.path}: ${p.message}`)).toEqual(['stages[0].steps[0].settings.solvent: M goes to solvent recovery from this step: give its recovered material (Formula, Recovered material of M), so what is sent to recovery becomes a lot in MMS']);
+    // A master without a solvent recovered: sending the mother liquor to recovery needs a deviation note first.
+    const none = using('isolate', { washTarget: '10 L', tolerance: '10', washSolvent: { formula: 'x' } }, { flow: { kind: 'repeat-until', maxRounds: 10 } });
+    const values = load({ liquorTo: 'solvent recovery', toRecovery: { value: '75', unit: 'L' }, recoveryContainers: { value: '1', unit: 'units' } });
+    const recorded = [ev('started', '0.1.0.1'), ev('value', '0.1.0.1', { payload: { values, results: evaluate(none, [], parseKey('0.1.0.1')!, values) } })];
+    const view = (es: StepEvent[]) => openSteps(none, es, at(10_000)).steps.find((s) => s.id === '0.1.0.1')!;
+    expect(doneProblems(none, view(recorded), at(10_000))).toEqual(['The master names no recovered solvent for this step, so what goes to solvent recovery becomes no lot in MMS. Add a deviation note first.']);
+    expect(doneProblems(none, view([...recorded, ev('note', '0.1.0.1', { payload: { text: 'Sent to recovery; no recovered material in the master.' } })]), at(10_000))).toEqual([]);
+    // With the recovered material it may go; the record counts the containers as containers.
+    doc.formula[0]!.recovered = { materialItemId: 'mr', code: 'M-R', name: 'M, recovered' };
+    expect(checks(doc)).toEqual([]);
+    const e = walk(doc, [], '0.1.0.1', values);
+    expect(record(doc, e)).toContain('Containers sent to solvent recovery: 1 container');
   });
 });

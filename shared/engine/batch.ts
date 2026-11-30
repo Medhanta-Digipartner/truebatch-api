@@ -3,7 +3,7 @@
  * the event log is the single source of truth.
  */
 import { findBlock, type Block } from '../blocks/index.js';
-import { materialLines, type MasterDoc, type Step } from '../master/schema.js';
+import { stepLine, stepLineKey, type MasterDoc, type Step } from '../master/schema.js';
 import { keyId, sinceUndo, stepState, type EventKind, type State, type StepEvent, type StepKey } from './state.js';
 import { c1WithinLimits, convert, Dec, findUnit } from '../templates/index.js';
 import { currentValues, sameValue, durationId, durations, evaluate, failed, headerValue, inputChanges, type Current } from './values.js';
@@ -37,8 +37,8 @@ export interface StepView extends Current {
 export function stepTitle(doc: MasterDoc, st: Step): string {
   if (st.name) return st.name;
   const block = findBlock(st.block);
-  const line = Object.values(st.settings).find((v): v is { formula: string } => typeof v === 'object' && 'formula' in v);
-  const m = line && materialLines(doc).find((l) => l.key === line.formula);
+  const line = stepLineKey(st);
+  const m = stepLine(doc, st);
   if (m && block?.title) return block.title.replace('{material}', `${m.name} (${m.code})`);
   const what = line ? m?.name : typeof st.settings.what === 'string' ? st.settings.what : undefined;
   return [block?.name ?? st.key, what].filter(Boolean).join(': ');
@@ -321,6 +321,12 @@ export function doneProblems(doc: MasterDoc, all: StepView, now: Date): string[]
   // The note must come after the last value, or after the last change of an input from another step.
   const since = [...v.events.filter((e) => e.kind === 'value' || e.kind === 'corrected'), ...v.inputChanged].map((e) => e.at).sort((a, b) => a.getTime() - b.getTime()).at(-1);
   if (out.length && !noteAfter(v.events, since)) p.push(`Out of limits: ${out.join(', ')}. Add a deviation note first.`);
+  // Loop round 1 (30 Nov 2026): what goes to solvent recovery becomes a lot of the recovered material the master names
+  // for the step's solvent (TA-24); without one it becomes no lot: a deviation note first (as out of limits).
+  const toRecovery = block.fields.some((f) => f.kind === 'choice' && v.values[f.name] === 'solvent recovery');
+  const solvent = st.settings.solvent;
+  const line = typeof solvent === 'object' && 'formula' in solvent ? doc.formula.find((l) => l.key === solvent.formula) : undefined;
+  if (toRecovery && !line?.recovered && !noteAfter(v.events, since)) p.push('The master names no recovered solvent for this step, so what goes to solvent recovery becomes no lot in MMS. Add a deviation note first.');
   const started = earliest(v.events, 'started');
   if (st.minMinutes && started && now < plus(started, st.minMinutes) && !skipOf(v.events, `min:${v.id}`)) {
     p.push(`The minimum time is ${st.minMinutes} min: the step can be finished from ${plus(started, st.minMinutes).toISOString()}`);

@@ -130,8 +130,20 @@ export function masterChecks(doc: MasterDoc): Problem[] {
       // set opens a request (a reaction with a TLC or visual end point has no IPC unit), so only those are told.
       const times = doc.stages.reduce((n, x) => n + x.steps.filter((y) => y.block.id === st.block.id).length, 0);
       const asked = block.fields.filter((f) => !f.unit?.startsWith('$') || typeof st.settings[f.unit.slice(1)] === 'string');
-      const codes = [...new Set(Object.values(ipcCodes(doc, si, ti, asked)))];
-      if (times > 1 && codes.length) out.push({ level: 'info', path: p, message: `${block.name} is in this master ${times} times: this step's in-process test is ${codes.join(', ')}. QLIMS specification must map each occurrence` });
+      // Loop round 1 (30 Nov 2026): said with the test's label and the occurrence, never the internal code.
+      const coded = ipcCodes(doc, si, ti, asked);
+      const tests = asked.filter((f) => coded[f.name]).map((f) => f.label);
+      const nth = doc.stages.flatMap((x) => x.steps).filter((y) => y.block.id === st.block.id).indexOf(st) + 1;
+      if (times > 1 && tests.length) out.push({ level: 'info', path: p, message: `${block.name} is in this master ${times} times: this step is occurrence ${nth} (in-process test: ${tests.join(', ')}). The QLIMS specification must map each occurrence.` });
+      // Loop round 1 (30 Nov 2026): what goes to solvent recovery becomes a lot of the recovered material of the solvent's
+      // formula line (TA-24, output_lot_v1); a line without one made no lot and the recovered solvent left the records.
+      const recovered = typeof st.settings.solvent === 'object' && 'formula' in st.settings.solvent ? doc.formula.find((l) => l.key === (st.settings.solvent as { formula: string }).formula) : undefined;
+      if (recovered && !recovered.recovered) error(`${p}.settings.solvent`, `${recovered.name} goes to solvent recovery from this step: give its recovered material (Formula, Recovered material of ${recovered.name}), so what is sent to recovery becomes a lot in MMS`, 'TA-24');
+      // An isolation load's wash is taken from a lot: of the wash solvent's formula line (the wash quantity's line, or the
+      // line named as wash solvent when the wash per load is typed), so MMS and the record know its material.
+      if (st.block.id === 'isolate' && st.settings.washTarget !== undefined && !(typeof st.settings.washTarget === 'object' && 'formula' in st.settings.washTarget) && st.settings.washSolvent === undefined) {
+        error(`${p}.settings.washSolvent`, 'The wash per load is set: choose the wash solvent (formula line), so the wash is taken from a lot of that material');
+      }
     });
   });
   packChecks(doc, error);

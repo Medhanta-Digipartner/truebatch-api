@@ -4,7 +4,7 @@
  * as MMS counts it. MMS shows a lot's available stock as its own balance less what the TrueBatch products used (MMS
  * D-57 to D-59); a lot is not used beyond it while MMS answers.
  */
-import { materialLines, type MasterDoc, type Step } from '../master/schema.js';
+import { stepLine, type MasterDoc, type Step } from '../master/schema.js';
 import { Dec } from '../templates/index.js';
 import type { Stored, Value } from './values.js';
 import type { StepView } from './batch.js';
@@ -126,8 +126,7 @@ export function issuedLots(doc: MasterDoc, steps: readonly StepView[]): Returned
   for (const u of materialUses(doc, steps)) {
     const had = out.find((x) => sameLot(x.lot, u.lot) && x.unit === u.quantity.unit);
     if (had) { had.value = new Dec(had.value).plus(u.quantity.value).toString(); continue; }
-    const m = Object.values(doc.stages[u.step.key.stage]!.steps[u.step.key.step]!.settings).find((x): x is { formula: string } => typeof x === 'object' && x !== null && 'formula' in x);
-    const line = m && materialLines(doc).find((l) => l.key === m.formula);
+    const line = stepLine(doc, doc.stages[u.step.key.stage]!.steps[u.step.key.step]!);
     out.push({ lot: u.lot, material: line ? `${line.code} · ${line.name}` : '', value: u.quantity.value, unit: u.quantity.unit });
   }
   return out;
@@ -178,7 +177,4 @@ export function retestDate(doc: MasterDoc, steps: readonly StepView[], manufactu
   });
   return [end, ...apiLots].sort()[0];
 }
-const lineOf = (doc: MasterDoc, st: Step) => {
-  const k = Object.values(st.settings).find((x): x is { formula: string } => typeof x === 'object' && x !== null && 'formula' in x);
-  return k && doc.formula.find((l) => l.key === k.formula);
-};
+const lineOf = (doc: MasterDoc, st: Step) => stepLine(doc, st);

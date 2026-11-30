@@ -22,7 +22,7 @@ const SETTINGS: Record<string, Step['settings']> = {
   distil: { temperatureLimit: { low: '40', high: '60', unit: '°C' }, vacuumLimit: { low: '50', high: '150', unit: 'mbar' }, solvent: { formula: 'x' }, volumeLimit: { high: '200', unit: 'L' } },
   'distil-dry': { temperatureLimit: { low: '40', high: '60', unit: '°C' }, vacuumLimit: { low: '50', high: '150', unit: 'mbar' }, solvent: { formula: 'x' } },
   column: { eluent: { formula: 'x' }, resultUnit: '%', resultLimit: { low: '95', unit: '%' } },
-  isolate: { washTarget: '50 L', tolerance: '5', solvent: { formula: 'x' } },
+  isolate: { washTarget: '50 L', tolerance: '5', solvent: { formula: 'x' }, washSolvent: { formula: 'x' } },
   'container-issue': { material: { formula: 'x' }, expected: '10 units', enoughLimit: { low: '100', high: '120', unit: '%' } },
   'container-return': { material: { formula: 'x' } },
   'container-fill': { nominal: '25.0 kg', tolerance: '0.5' },

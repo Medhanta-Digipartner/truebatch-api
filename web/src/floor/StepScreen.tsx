@@ -16,7 +16,7 @@ import { askedFields, cutShort, limitedFields, notYetText } from '../../../share
 import { lineQuantity } from '../../../shared/engine/values.js';
 import { plantText } from '../../../shared/plant-time.js';
 import { dispensingRooms, emptyNote, inLogbook, machineRefusal, roomRefusal } from '../../../shared/engine/picks.js';
-import { materialLines } from '../../../shared/master/schema.js';
+import { materialLines, stepLine } from '../../../shared/master/schema.js';
 import { unitName } from '../../../shared/engine/stock.js';
 import { counts, WEIGHED } from '../../../shared/engine/dispense.js';
 import { neededText, tickText, trainingOf, trainingText, type Skill, type Training } from '../../../shared/engine/training.js';
@@ -71,8 +71,7 @@ export function StepScreen({ me, d, blocks, row, now, reload }: { me: Me; d: Bat
   const shownFields = askedFields(doc, block);
   const limited = new Set(limitedFields(block, shownFields, st.settings).map((f) => f.name));
   const fields = [...shownFields.map((f) => (limited.has(f.name) ? { ...f, optional: false } : f)), ...row.handFields];
-  const line = Object.values(st.settings).find((v): v is { formula: string } => typeof v === 'object' && 'formula' in v);
-  const material = line && materialLines(doc).find((l) => l.key === line.formula)?.materialItemId;
+  const material = stepLine(doc, st)?.materialItemId;
   const lots = useLinked<{ lotNumber: string }>(block.fields.some((f) => f.kind === 'lot') && material ? `/api/mms/lots?material=${encodeURIComponent(material)}` : null, 'lots');
   // The material's unit in master data, as MMS and the refusals name it: a count is shown as master data names it (nos).
   // The step's values wait for it, so a count never reads "units" first and "nos" a moment later.

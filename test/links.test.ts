@@ -681,7 +681,9 @@ describe('the views TrueBatch publishes', () => {
     const doc = { header: { productCode: 'USE-10', productName: 'Wash test' },
       formula: [{ key: 'pw', materialItemId: 'mat-pw', code: 'SOL-PW', name: 'Purified water' }],
       stages: [{ key: 's', name: 'Recrystallisation', steps: [{ key: 'iso', block: { id: 'isolate', version: 1 }, settings: { washTarget: { formula: 'pw' }, tolerance: '10' } },
-        { key: 'iso2', block: { id: 'isolate', version: 1 }, settings: { washTarget: '10 L', tolerance: '10' } }] }] };
+        { key: 'iso2', block: { id: 'isolate', version: 1 }, settings: { washTarget: '10 L', tolerance: '10' } },
+        // Loop round 1 (30 Nov 2026, 0035): the wash per load typed, its wash solvent named: the wash is of that line.
+        { key: 'iso3', block: { id: 'isolate', version: 1 }, settings: { washTarget: '10 L', tolerance: '10', washSolvent: { formula: 'pw' } } }] }] };
     const [v] = await t.owner<{ id: number }[]>`insert into master_versions (version_no, doc, created_by) values (1, ${t.owner.json(doc as never)}, ${u!.id}) returning id::int`;
     const [b] = await t.owner<{ id: number }[]>`insert into batches (batch_no, master_version_id, issued_by) values ('USE-10', ${v!.id}, ${u!.id}) returning id::int`;
     const add = (step: number, round: number, kind: string, payload: object) => t.owner`insert into step_events (batch_id, stage, sub, step, round, kind, payload, person_id)
@@ -699,8 +701,10 @@ describe('the views TrueBatch publishes', () => {
     await add(1, 1, 'done', {});
     await add(1, 2, 'value', { values: { ...load, wash: { value: '10', unit: 'L' }, lastLoad: 'yes' } });
     await add(1, 2, 'done', {});
+    await add(2, 1, 'value', { values: { ...load, lot: 'PW-3', wash: { value: '10', unit: 'L' }, lastLoad: 'yes' } });
+    await add(2, 1, 'done', {});
     expect(await rows()).toEqual([{ lot_number: 'PW-1', material_code: 'SOL-PW', quantity: '10', unit: 'L', step: 's/iso' }, { lot_number: 'PW-1', material_code: 'SOL-PW', quantity: '9.5', unit: 'L', step: 's/iso' },
-      { lot_number: 'PW-2', material_code: null, quantity: '10', unit: 'L', step: 's/iso2' }]);
+      { lot_number: 'PW-2', material_code: null, quantity: '10', unit: 'L', step: 's/iso2' }, { lot_number: 'PW-3', material_code: 'SOL-PW', quantity: '10', unit: 'L', step: 's/iso3' }]);
   });
 
   it('material_use_v1 gives MMS a column portion\'s eluent (fix 1 Dec 2026, as the isolation wash): its lot and volume once the portion is signed, each portion, pooled or rejected', async () => {
