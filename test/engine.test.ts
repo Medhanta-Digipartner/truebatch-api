@@ -351,6 +351,11 @@ describe('corrections reach the steps that used the value', () => {
     expect(amineView(both)).toMatchObject({ state: 'done_awaiting_check', needsResign: false, inputChanged: [] });
   });
 
+  it('loop round 1: an input corrected to the same figure (the worked-out result unchanged) does not reopen the step', () => {
+    const same = [...both, ev('corrected', '1.1.0.1', { person: 4, payload: { values: ksm('82.000'), results: evaluate(doc, both, ksmKey, ksm('82.000')), reason: 'Signed again' } })];
+    expect(amineView(same)).toMatchObject({ state: 'done_awaiting_check', needsResign: false, inputChanged: [] });
+  });
+
   it.each<[string, StepEvent[], string, boolean, number]>([
     ['nothing changed since', both, 'done_awaiting_check', false, 0],
     ['the starting material weight was corrected after the amine target used it', corrected, 'in_progress', true, 1],

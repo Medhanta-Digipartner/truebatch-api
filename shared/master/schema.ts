@@ -190,5 +190,6 @@ export const stepLine = (doc: MasterDoc, st: Pick<Step, 'block' | 'settings'>): 
   return k === undefined ? undefined : materialLines(doc).find((l) => l.key === k);
 };
 
-export const MASTER_STATES = ['draft', 'in_review', 'approved', 'effective', 'retired'] as const;
+// 'deleted': a draft deleted with a reason (port of Tablets A4, loop round 1); kept, no longer listed.
+export const MASTER_STATES = ['draft', 'in_review', 'approved', 'effective', 'retired', 'deleted'] as const;
 export type MasterState = (typeof MASTER_STATES)[number];
