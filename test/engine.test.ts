@@ -290,7 +290,7 @@ describe('calculations come from the templates library', () => {
   it('the starting material target is the potency-adjusted formula quantity (T9); net (T1) against it (C1)', () => {
     const r = evaluate(doc, [], { stage: 1, sub: 1, step: 0, round: 1 }, { ...certificate, gross: { value: '82.214', unit: 'kg' }, tare: { value: '1.000', unit: 'kg' } });
     // assay as is 99.0 × 99.5 ÷ 100 = 98.505 %; 80.000 × 100 ÷ 98.505 = 81.214 kg
-    expect(r.target).toMatchObject({ ok: true, unit: 'kg', shown: '80.0 kg per batch = 80.000 kg; then assay as is = 99.0 % × (100 − 0.5 %) ÷ 100 = 98.505 %; 80.000 kg × 100 ÷ 98.505 % = 81.214 kg' });
+    expect(r.target).toMatchObject({ ok: true, unit: 'kg', shown: '80.0 kg per batch = 80.000 kg; then assay 99.0 % dried, as is = 99.0 % × (100 − 0.5 % loss on drying) ÷ 100 = 98.505 %; 80.000 kg × 100 ÷ 98.505 % = 81.214 kg' });
     expect(r.net).toMatchObject({ ok: true, value: '81.214', shown: '82.214 kg − 1.000 kg = 81.214 kg' });
     expect(r.netCheck).toMatchObject({ ok: true, check: { pass: true } });
   });

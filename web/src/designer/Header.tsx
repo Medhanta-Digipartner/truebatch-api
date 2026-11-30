@@ -79,6 +79,10 @@ export function NewMaster({ md, masters, copyOf, onCreated, onCancel }: {
     if (start.kind === 'copy' && source) doc = { ...scaleDoc(source, header.batchSize), header };
     const parsed = masterSchema.safeParse(doc);
     if (!header.productItemId) return setError('Pick the API.');
+    // End-to-end run 30 Nov 2026: a second draft of the same product read as another "Version 1" beside the first. One
+    // draft per product at a time: the author opens that draft (or deletes it) first.
+    const draft = masters.find((m) => m.state === 'draft' && m.header.productItemId === header.productItemId);
+    if (draft) return setError(`${draft.header.productCode} already has a draft master (version ${draft.versionNo}, batch size ${draft.header.batchSize}): open that draft from the list, or delete it, before starting another.`);
     const NAMES: Record<string, string> = { batchSize: 'Batch size', retestMonths: 'Retest period', mw: 'Molecular weight' };
     if (!parsed.success) return setError(parsed.error.issues.map((i) => `${NAMES[String(i.path.at(-1))] ?? i.path.join('.')}: ${i.message}`).join('; '));
     setBusy(true);

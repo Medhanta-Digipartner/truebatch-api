@@ -4,7 +4,7 @@
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces.js';
 import { findBlock, type Block } from '../shared/blocks/index.js';
 import { materialLines, type Step } from '../shared/master/schema.js';
-import { formulaText, retestDate, batchView, deviations, exceptions, exceptionText, NOTE_EVENTS, deviationNumber, deviationText, fieldLabel, handFields, lateItems, lineQuantity, notYetText, cutShort, terminatedText, TERMINATED_STATE, openSteps, PROVIDER_NAME, deviationStatusWords, stepTitle, unitName, headline, limitOf, withoutVerdict, statusWords, CERTIFICATE, handWhy, trainingOf, trainingText, trainingTyped, skillText, qcReportText, roomLines, ROOM_CLEARANCE, type DeviationStatus, type EventKind, type Source, type Stored, type StepView, type Value } from '../shared/engine/index.js';
+import { formulaText, retestDate, batchView, deviations, exceptions, exceptionText, NOTE_EVENTS, deviationNumber, deviationText, fieldLabel, handFields, lateItems, lineQuantity, notYetText, cutShort, terminatedText, TERMINATED_STATE, openSteps, PROVIDER_NAME, deviationStatusWords, stepTitle, unitName, headline, limitOf, withoutVerdict, statusWords, CERTIFICATE, handWhy, trainingOf, trainingText, trainingTyped, skillText, qcReportText, roomLines, ROOM_CLEARANCE, MATERIAL_USE, usedQuantity, type DeviationStatus, type EventKind, type Source, type Stored, type StepView, type Value } from '../shared/engine/index.js';
 import type { LoadedBatch } from './routes/batches.js';
 import { pageFrame, plant, runs } from './pdf.js';
 import { PLANT_TZ, plantDate, plantText } from '../shared/plant-time.js';
@@ -97,17 +97,24 @@ export function batchRecordDoc(r: RecordInput, by: string, printedAt = new Date(
     ...(endedText ? [small(endedText, { bold: true, color: RED, margin: [0, 6, 0, 0] })] : []),
   ];
 
-  // The formula, with the lots and the quantities dispensed (the weighing steps that name the line).
+  // The formula, with the lots and the quantities used: every step that takes the line from a lot (end-to-end batch
+  // TA260006: the purified water charged, the drums and the labels issued were missing; only the weighings were listed).
   content.push(heading('Formula'));
-  content.push(table([150, 90, 70, 80, '*'], ['Material', 'Stage · role', 'Formula', 'Batch quantity', 'Lots and dispensed quantities'], doc.formula.map((l) => {
+  content.push(table([150, 90, 70, 80, '*'], ['Material', 'Stage · role', 'Formula', 'Batch quantity', 'Lots and quantities used'], doc.formula.map((l) => {
     const q = lineQuantity(doc, [], { stage: 0, sub: 1, step: 0, round: 1 }, l, false, {});
-    const weighed = steps.filter((v) => Object.values(stepOf(v).settings).some((s) => typeof s === 'object' && 'formula' in s && s.formula === l.key && findBlock(stepOf(v).block)?.gmp === 'weighing'));
+    const used = steps.filter((v) => Object.values(stepOf(v).settings).some((s) => typeof s === 'object' && 'formula' in s && s.formula === l.key)
+      && (findBlock(stepOf(v).block)?.gmp === 'weighing' || MATERIAL_USE.includes(stepOf(v).block.id)));
     return [small(`${l.code} · ${l.name}`), small(`${doc.stages.find((x) => x.key === l.stage)?.name ?? l.stage} · ${l.role}`), small(formulaText(l)), small(endOf(q)),
-      small(weighed.map((v) => {
-        const net = v.results.net;
-        if (!net) return `${notYet('weighed')} · ${stepName(v)}`;
-        const target = v.results.target?.ok ? v.results.target : undefined;
-        return `Lot ${valueText(v.values.lot)}: ${endOf(net)}${target ? ` (target ${endOf(target)})` : ''} · ${stepName(v)}`;
+      small(used.map((v) => {
+        if (findBlock(stepOf(v).block)?.gmp === 'weighing') {
+          const net = v.results.net;
+          if (!net) return `${notYet('weighed')} · ${stepName(v)}`;
+          const target = v.results.target?.ok ? v.results.target : undefined;
+          return `Lot ${valueText(v.values.lot)}: ${endOf(net)}${target ? ` (target ${endOf(target)})` : ''} · ${stepName(v)}`;
+        }
+        const took = usedQuantity(doc, stepOf(v), v.values, v.results, steps);
+        if (!took || typeof v.values.lot !== 'string') return `${notYet('recorded')} · ${stepName(v)}`;
+        return `Lot ${v.values.lot}: ${took.value} ${unitName(took.unit, unitOf(v))} · ${stepName(v)}`;
       }).join('\n') || '—')];
   })));
 
