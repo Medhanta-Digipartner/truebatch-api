@@ -112,7 +112,7 @@ describe('the requirement and the weighings, worked out in the engine', () => {
 
   it('the weighings of a line are summed in the step\'s unit (g as kg exactly); a cancelled one counts for nothing', () => {
     const t = taken([row({}), row({ dispenseId: 'd2', containerNo: 2, gross: '500', tare: '100', net: '400', unit: 'g' }), row({ dispenseId: 'd3', containerNo: 3, status: 'cancelled' })], naoh, 'kg', null);
-    expect(t).toMatchObject({ ok: true, value: { lot: 'NAOH-1', balanceCode: 'BAL-01', gross: '1.2', tare: '0.2', net: '1', unit: 'kg', ref: 'd1,d2', balances: [{ code: 'BAL-01', most: '0.6' }] } });
+    expect(t).toMatchObject({ ok: true, value: { lot: 'NAOH-1', balanceCode: 'BAL-01', gross: '1.200', tare: '0.200', net: '1.000', unit: 'kg', ref: 'd1,d2', balances: [{ code: 'BAL-01', most: '0.6' }] } });
     expect(t.ok && t.value.shown).toBe('MMS dispensing, lot NAOH-1, 2 weighings (net 1 kg): container 1: gross 0.700 − tare 0.100 = net 0.600 kg on BAL-01 (S/N SN-77), booth BTH-1, '
       + 'weighed by OP ONE at 2026-11-29 10:00, verified by OP TWO; container 2: gross 500 − tare 100 = net 400 g on BAL-01 (S/N SN-77), booth BTH-1, weighed by OP ONE at 2026-11-29 10:00, verified by OP TWO');
   });
@@ -124,7 +124,7 @@ describe('the requirement and the weighings, worked out in the engine', () => {
 
   it('a weighing QA refused in MMS (typed or outside tolerance) never counts: its stock went back', () => {
     const t = taken([row({}), row({ dispenseId: 'd2', containerNo: 2, entry: 'typed_qa_refused' }), row({ dispenseId: 'd3', containerNo: 3, toleranceResult: 'outside_qa_refused' })], naoh, 'kg', null);
-    expect(t).toMatchObject({ ok: true, value: { net: '0.6', ref: 'd1' } });
+    expect(t).toMatchObject({ ok: true, value: { net: '0.600', ref: 'd1' } });
     expect(taken([row({ entry: 'typed_qa_refused' })], naoh, 'kg', null)).toMatchObject({ ok: false });
   });
 
@@ -322,12 +322,12 @@ describe('the weighing step takes MMS\'s weighings (link on)', () => {
     await t.owner.unsafe(`insert into ${MMS}.dispense_v1 (batch_number, line_key, material_code, material_master_id, lot_number, container_no, gross, tare, net, unit, balance_code, product)
       values ('${b.batchNo}', 'naoh', 'MAT-003', '${NAOH}', 'NAOH-2', 9, 5, 1, 4, 'kg', 'BAL-01', 'truebatch')`);
     const shown = (await as('asha', 'GET', `/api/batches/${b.id}/dispense?key=0.1.0.1`)).json() as { link: string; rows: Dispense[]; net: { value: string; unit: string }; lot: string };
-    expect(shown).toMatchObject({ link: 'ok', lot: 'NAOH-1', net: { value: '10', unit: 'kg' } });
+    expect(shown).toMatchObject({ link: 'ok', lot: 'NAOH-1', net: { value: '10.000', unit: 'kg' } });
     expect(shown.rows.map((r) => [r.containerNo, r.gross, r.tare, r.net, r.unit, r.balanceCode])).toEqual([[1, '7.000', '1.000', '6.000', 'kg', 'BAL-01'], [2, '5000', '1000', '4000', 'g', 'BAL-01']]);
     const r = await take(b.id, '0.1.0.1');
     expect(r.statusCode, r.body).toBe(200);
     const s = await stepOf(b.id, '0.1.0.1');
-    expect(s.values).toMatchObject({ lot: 'NAOH-1', balance: { itemId: 'eq-bal', code: 'BAL-01' }, gross: { value: '12', unit: 'kg' }, tare: { value: '2', unit: 'kg' } });
+    expect(s.values).toMatchObject({ lot: 'NAOH-1', balance: { itemId: 'eq-bal', code: 'BAL-01' }, gross: { value: '12.000', unit: 'kg' }, tare: { value: '2.000', unit: 'kg' } });
     expect(s.results.net).toMatchObject({ ok: true, value: '10' });
     expect(s.results.netCheck?.check?.pass).toBe(true);
     expect(s.source.lot).toMatchObject({ from: 'mms' });
@@ -380,7 +380,7 @@ describe('the weighing step takes MMS\'s weighings (link on)', () => {
     await weigh(b.batchNo, 'naoh', NAOH_ROW(2, '11.500', '1.500', '10.000', 'kg', 'NAOH-2'));
     const r = await take(b.id, '0.1.0.1');
     expect(r.statusCode, r.body).toBe(200);
-    expect((await stepOf(b.id, '0.1.0.1')).values).toMatchObject({ lot: 'NAOH-2', gross: { value: '11.5', unit: 'kg' } });
+    expect((await stepOf(b.id, '0.1.0.1')).values).toMatchObject({ lot: 'NAOH-2', gross: { value: '11.500', unit: 'kg' } });
     expect((await published(b.batchNo)).find((x) => x.line_key === 'naoh')).toMatchObject({ undone_at: null, undo_reason: null });
     // undone_at and undo_reason are the view's last columns (columns are only ever added at the end).
     const cols = await t.owner.unsafe<{ name: string }[]>(`select attname as name from pg_attribute where attrelid = '${t.schema}_report.batch_requirement_v1'::regclass and attnum > 0 order by attnum`);
