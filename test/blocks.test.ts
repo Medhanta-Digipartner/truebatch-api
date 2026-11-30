@@ -140,6 +140,20 @@ describe('an isolation load\'s wash is a use of its lot (end-to-end run 30 Nov 2
   });
 });
 
+describe('a column portion\'s eluent is a use of its lot (fix 1 Dec 2026, as the isolation wash)', () => {
+  it('each portion signed with its eluent lot and volume counts as used of that lot, as material_use_v1 publishes it', () => {
+    const doc = using('column', { eluent: { formula: 'x' }, resultUnit: '%', resultLimit: { low: '95', unit: '%' } }, { flow: { kind: 'repeat-until', maxRounds: 50 } });
+    const portion = (lot: string, volume: string, result: string, pooled: string, last: string) => ({
+      machine: { itemId: 'c', code: 'COL-01', name: 'Column', version: 1, type: 'column', room: 'RM-1', area: 'Area' }, lot, volume: { value: volume, unit: 'L' },
+      result: { value: result, unit: '%' }, pooled, lastPortion: last });
+    const e1 = walk(doc, [], '0.1.0.1', portion('EL-1', '20', '96', 'pooled', 'no'));
+    const e2 = walk(doc, e1, '0.1.0.2', portion('EL-1', '25', '98', 'pooled', 'no'));
+    const e3 = walk(doc, e2, '0.1.0.3', { ...portion('EL-2', '15.5', '97', 'pooled', 'yes'), columnAfter: 'regeneration' });
+    expect(materialUses(doc, openSteps(doc, e3, at(10_000)).steps).map((u) => [u.lot, u.quantity])).toEqual([
+      ['EL-1', { value: '20', unit: 'L' }], ['EL-1', { value: '25', unit: 'L' }], ['EL-2', { value: '15.5', unit: 'L' }]]);
+  });
+});
+
 describe('the part-filled last container (owner, 19 Nov 2026)', () => {
   const net = (doc: MasterDoc, gross: string) => evaluate(doc, [], { stage: 0, sub: 1, step: 0, round: 1 }, { tare: { value: '2.00', unit: 'kg' }, gross: { value: gross, unit: 'kg' }, labelChecked: 'yes' });
   it('is checked against its minimum in kg, not the nominal fill: 11.60 kg passes a 5.0 kg minimum, 4.00 kg fails it', () => {

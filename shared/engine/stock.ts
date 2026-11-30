@@ -12,8 +12,8 @@ import type { Source } from './links.js';
 import { sinceUndo } from './state.js';
 
 // The blocks whose material the other products read as used (material_use_v1 of both products). An isolation load's
-// wash too (end-to-end run 30 Nov 2026: db/migrations/0027).
-export const MATERIAL_USE = ['weigh', 'charge-liquid', 'pack-material-issue', 'container-issue', 'isolate'];
+// wash too (end-to-end run 30 Nov 2026: db/migrations/0027), and a column portion's eluent (fix 1 Dec 2026: 0033).
+export const MATERIAL_USE = ['weigh', 'charge-liquid', 'pack-material-issue', 'container-issue', 'isolate', 'column'];
 
 type Q = { value: string; unit: string };
 const isQ = (v: Value | undefined): v is Q => typeof v === 'object' && !Array.isArray(v) && 'value' in v && 'unit' in v;
@@ -23,7 +23,7 @@ const done = (v: StepView) => sinceUndo(v.events).some((e) => e.kind === 'done')
 
 /**
  * The quantity a step takes from its lot: the net weight of a weighing (when worked out); the quantity of a liquid
- * charged; the wash of an isolation load; or the count or quantity issued less what went back to stores unused: of
+ * charged; the wash of an isolation load; the eluent of a column portion (its volume); or the count or quantity issued less what went back to stores unused: of
  * containers, their count back (container-return, of the same material, once signed done), never below 0; of a packing
  * material, what its reconciliation returned to stores uncoded, once that reconciliation is signed done (destroyed and
  * batch-coded material is used, not returned). `steps`: the batch's steps, for the step that counts back.
@@ -36,6 +36,8 @@ export function usedQuantity(doc: MasterDoc, st: Step, values: Record<string, Va
   if (st.block.id === 'charge-liquid') return isQ(values.charged) ? values.charged : null;
   // An isolation load's wash, with its lot (both optional on the step).
   if (st.block.id === 'isolate') return isQ(values.wash) && typeof values.lot === 'string' ? values.wash : null;
+  // A column portion: the eluent of its lot that went through, its volume (pooled or rejected).
+  if (st.block.id === 'column') return isQ(values.volume) && typeof values.lot === 'string' ? values.volume : null;
   const back = BACK[st.block.id];
   const issued = values.issued;
   if (!back || !isQ(issued)) return null;

@@ -34,7 +34,8 @@ and size), not the Batchwright way.
   record and `output_lot_v1`.
 - **Views**: `batch_fact_v1` gives the net kg packed (`good_quantity`, `good_unit` kg) and its yield from the last stage
   yield; `material_use_v1` counts weighings, liquids charged, the wash of each isolation load (its wash lot and
-  quantity, `0027`) and containers and labels issued less those counted back;
+  quantity, `0027`), the eluent of each column portion (its eluent lot and portion volume, pooled or rejected, `0033`)
+  and containers and labels issued less those counted back;
   `output_lot_v1` lists the API (or intermediate) lot of each batch with its net kg, containers, dates and QA release,
   and a recovered-solvent lot for each solvent sent to recovery. Published ids use the prefix `truebatch_api:`.
 
