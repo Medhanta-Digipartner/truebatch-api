@@ -29,6 +29,13 @@ describe('T8 Batch scaling', () => {
     expect(ok(t8BatchScaling({ mode: 'per unit', perUnit: '478.000 mg', count: '350000 tablets' })).shown).toBe('478.000 mg × 350000 tablets = 167.300 kg');
   });
 
+  it('T8: a count of one is written in the singular, and read back (loop round 1: "102 mL × 1 units")', () => {
+    expect(ok(t8BatchScaling({ mode: 'per unit', perUnit: '102 mL', count: '1 units', unit: 'mL' })).shown).toMatch(/^102 mL × 1 unit = 102\.0+ mL$/);
+    expect(ok(t8BatchScaling({ mode: 'per unit', perUnit: '102 mL', count: '1 unit', unit: 'mL' })).value.toFixed(0)).toBe('102');
+    expect(ok(t8BatchScaling({ mode: 'per unit', perUnit: '102 mL', count: '2 units', unit: 'mL' })).shown).toMatch(/^102 mL × 2 units = 204\.0+ mL$/);
+    expect(ok(t8BatchScaling({ mode: 'per unit', perUnit: '5 mg', count: '1 nos', unit: 'mg' })).shown).toMatch(/^5 mg × 1 nos = /);
+  });
+
   it.each([
     [{ mode: 'per unit' as const, perUnit: '478 mg', count: '350 kg' }, /number of units must be a count/],
     [{ mode: 'percent' as const, percent: '120 %', batch: '210 kg' }, /between 0 and 100/],
