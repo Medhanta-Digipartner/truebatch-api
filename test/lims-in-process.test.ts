@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pdfJson } from './helpers.js';
 import { connect, type Sql } from '../server/db.js';
 import { links } from '../server/links.js';
 import { findBlock } from '../shared/blocks/index.js';
@@ -282,7 +283,7 @@ describe('Tablets round 43: a step started before LIMS in-process requests is ty
     expect((await done(b.id, '0.1.0.1')).statusCode).toBe(200);
     expect(((await as('asha', 'GET', `/api/batches/${b.id}`)).json() as { steps: { id: string; state: string }[] }).steps.find((s) => s.id === '0.1.0.1')!.state).toBe('done_awaiting_check');
     const l = (await loadBatch(t.sql, b.id))!;
-    expect(JSON.stringify(batchRecordDoc(await recordInput(t.sql, l, t.master), 'ASHA', new Date(), false))).toContain('BY HAND: started before QLIMS in-process requests');
+    expect(pdfJson(batchRecordDoc(await recordInput(t.sql, l, t.master), 'ASHA', new Date(), false))).toContain('BY HAND: started before QLIMS in-process requests');
   });
 });
 

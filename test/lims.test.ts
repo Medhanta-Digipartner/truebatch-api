@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pdfJson } from './helpers.js';
 import { connect, type Sql } from '../server/db.js';
 import { links } from '../server/links.js';
 import { coaRefusal, type Coa } from '../shared/engine/lims.js';
@@ -175,7 +176,7 @@ describe('QC approval of the batch with its CoA from LIMS', () => {
     // The CoA number as LIMS writes it.
     expect(e!.payload).toMatchObject({ reportNo: good, source: { from: 'lims', shown: expect.stringContaining(`QLIMS CoA ${good}`) } });
     const l = (await loadBatch(t.sql, b.id))!;
-    const pdf = JSON.stringify(batchRecordDoc(await recordInput(t.sql, l, t.master), 'QUINN', new Date(), false));
+    const pdf = pdfJson(batchRecordDoc(await recordInput(t.sql, l, t.master), 'QUINN', new Date(), false));
     expect(pdf).toContain(`QC report ${good} (QLIMS CoA ${good}`);
   });
 

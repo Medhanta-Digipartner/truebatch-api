@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pdfJson } from './helpers.js';
 import { connect, type Sql } from '../server/db.js';
 import { links, namesProduct, type Links } from '../server/links.js';
 import { findBlock } from '../shared/blocks/index.js';
@@ -421,7 +422,18 @@ describe('TA-12 MMS: only released, in-date lots of the material; certificate va
       expect(await problems(record(third.id, '0.1.0.1', { lot: 'API-OK', balance: 'eq-bal', gross: '15.000', tare: '0.850' }))).toEqual([
         'Lot API-OK has 2.85 kg available in MMS (after use in all TrueBatch products): 14.15 kg cannot be taken from it. Take at most 2.85 kg, or another lot.']);
       expect((await record(third.id, '0.1.0.1', { lot: 'API-OK', balance: 'eq-bal', gross: '3.700', tare: '0.850' }, 'Weighed again: less left')).statusCode).toBe(200);
+      // Round 2 (1 Dec 2026): the lot pick list takes off what this product used (API-OK: 2.85 kg left); a lot without
+      // stock in MMS is offered as before; lots that cannot cover the step's target come last, with nothing left not at all.
+      await t.owner.unsafe(`insert into ${S.mms}.lot_v1 (lot_number, kind, material_master_id, material_code, status, expiry_date, qc_report_ref, stock, unit)
+        values ('API-0', 'material', 'mat-ksm', 'MAT-001', 'approved', '2099-01-31', 'QC-26-106', 1, 'kg')`);
+      type Lots = { lots: { lotNumber: string; left: string | null }[] };
+      const pick = async (q = '') => ((await as('asha', 'GET', `/api/mms/lots?material=mat-ksm${q}`)).json() as Lots).lots.map((l) => [l.lotNumber, l.left]);
+      expect(await pick()).toEqual([['API-0', '1'], ['API-ASIS', null], ['API-OK', '2.85']]);
+      expect(await pick(`&batch=${third.id}&step=0.1.0.1`)).toEqual([['API-ASIS', null], ['API-0', '1'], ['API-OK', '2.85']]);
+      await t.owner.unsafe(`update ${S.mms}.lot_v1 set stock_after_use = 0 where lot_number = 'API-OK'`);
+      expect(await pick()).toEqual([['API-0', '1'], ['API-ASIS', null]]);
     } finally {
+      await t.owner.unsafe(`delete from ${S.mms}.lot_v1 where lot_number = 'API-0'`);
       await t.owner.unsafe(`alter table ${S.mms}.lot_v1 drop column if exists stock_after_use`);
     }
   });
@@ -1000,7 +1012,7 @@ describe('the deviation number flows back to the batch record (owner, 17 Nov 202
   it('the batch record PDF shows the number and status on the step where the note was written, and in its deviation notes', async () => {
     const l = (await loadBatch(t.sql, b.id))!;
     const note = l.events.find((e) => e.kind === 'note' && !e.payload.reference)!;
-    const pdf = JSON.stringify(batchRecordDoc({ ...await recordInput(t.sql, l), deviationsRead: new Map([[filedKey(note.id), { status: 'capa', closedAt: null, number: 'DEV-26-0123' }]]) }, 'QA'));
+    const pdf = pdfJson(batchRecordDoc({ ...await recordInput(t.sql, l), deviationsRead: new Map([[filedKey(note.id), { status: 'capa', closedAt: null, number: 'DEV-26-0123' }]]) }, 'QA'));
     expect(pdf).toContain('deviation DEV-26-0123 (filed in DIVE from this note) · waiting for its CAPA (DIVE): Torn label on the drum');
     expect(pdf).toContain('deviation DEV-PAPER-9 (typed by hand) · open: Second label torn');
     expect(pdf).toContain('"DEV-26-0123 (filed in DIVE from this note)"');
