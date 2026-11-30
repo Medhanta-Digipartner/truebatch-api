@@ -22,6 +22,7 @@ import { react } from './react.js';
 import { separate } from './separate.js';
 import { sieveAnalysis } from './sieve-analysis.js';
 import { sieve } from './sieve.js';
+import { micronise } from './micronise.js';
 import { stageYield } from './stage-yield.js';
 import { subBatchCombine } from './sub-batch-combine.js';
 import { weigh } from './weigh.js';
@@ -30,7 +31,7 @@ export type { Block, BlockField, BlockSetting } from './format.js';
 // In the order of a process: dispensing and charging, processing, isolation and drying, milling, checks and yield,
 // then Pack and label.
 export const BLOCKS: readonly Block[] = [
-  weigh, charge, chargeLiquid, mix, react, separate, distil, distilDry, filterKeep, column, isolate, dry, dryConstant, sieve, sieveAnalysis,
+  weigh, charge, chargeLiquid, mix, react, separate, distil, distilDry, filterKeep, column, isolate, dry, dryConstant, sieve, micronise, sieveAnalysis,
   subBatchCombine, check, labTest, qaSample, stageYield, lineClearance,
   containerIssue, packMaterialIssue, containerFill, containerFillLast, containerReturn, printedReconciliation, destruction,
 ];

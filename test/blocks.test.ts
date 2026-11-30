@@ -32,6 +32,7 @@ const NEW: [string, Record<string, unknown>, object?][] = [
   ['isolate', { washTarget: '50 L', tolerance: '5', washSolvent: { formula: 'x' } }, { flow: { kind: 'repeat-until', maxRounds: 20 } }],
   ['dry', { lodLimit: { high: '0.5', unit: '%' } }, { flow: { kind: 'repeat-until', maxRounds: 10 } }],
   ['sieve', {}],
+  ['micronise', { pressureLimit: { low: '6.0', high: '8.0', unit: 'bar' } }],
   ['sub-batch-combine', { accountabilityLimit: pct('99.0', '100.5') }],
   ['sieve-analysis', { sieve1: '850 µm', sieve2: '425 µm', sieve3: '250 µm', sieve4: '180 µm', sieve5: '150 µm', finesBelow: '150 µm', finesLimit: { high: '20.0', unit: '%' } }],
   ['qa-sample', { sampleLimit: { low: '50', high: '60', unit: 'g' } }, { flow: { kind: 'qa-hold' } }],
@@ -222,5 +223,20 @@ describe('loop round 1 (30 Nov 2026): the wash material, labels issued and solve
     expect(checks(doc)).toEqual([]);
     const e = walk(doc, [], '0.1.0.1', values);
     expect(record(doc, e)).toContain('Containers sent to solvent recovery: 1 container');
+    // Loop round 2 (1 Dec 2026): the record names the lot the solvent becomes (output_lot_v1's TA-1-R1) and lists the output lots.
+    expect(record(doc, e)).toContain('Mother liquor sent to solvent recovery: 75 L · lot TA-1-R1 (M-R · M, recovered)');
+    expect(record(doc, e)).toMatch(/Output lots[\s\S]*TA-1 \| API \|[\s\S]*TA-1-R1 \| recovered solvent \| M-R · M, recovered \| 75 L in 1 container · 1\.1 /);
+  });
+
+  it('loop round 2 (1 Dec 2026): a count reads one word in its formula row (master data\'s nos), planned and used', () => {
+    const doc = using('pack-material-issue', { material: { formula: 'x' }, unit: 'units' });
+    doc.formula[0]!.quantity = '4';
+    doc.formula[0]!.unit = 'units';
+    const e = walk(doc, [], '0.1.0.1', { lot: 'L-1', issued: { value: '4', unit: 'units' }, matches: 'yes' });
+    const r = text(batchRecordDoc({ doc, events: e.map((x) => ({ ...x, personName: 'Op' })), batchEvents: [], now: at(10_000), units: new Map([[doc.formula[0]!.materialItemId, 'nos']]),
+      batch: { id: 1, batchNo: 'TA-1', masterVersionId: 1, issuedBy: 1, issuedAt: at(0) }, versionNo: 1, issuedByName: 'Op', signatures: [] } as RecordInput, 'VIEWER').content);
+    const row = r.split('\n').find((l) => l.includes('Lot L-1:'))!;
+    expect(row).toContain('4 nos');
+    expect(row).not.toMatch(/\bunits\b/);
   });
 });

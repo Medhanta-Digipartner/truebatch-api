@@ -30,6 +30,7 @@ const SETTINGS: Record<string, Step['settings']> = {
   dry: { lodLimit: { high: '2.0', unit: '%' } },
   'dry-constant': { maxChange: '0.5 g' },
   'sub-batch-combine': { accountabilityLimit: pct('99.0', '100.5') },
+  micronise: { pressureLimit: { low: '6.0', high: '8.0', unit: 'bar' }, feedRateLimit: { low: '5', high: '15', unit: 'kg/h' } },
   'sieve-analysis': { sieve1: '850 µm', sieve2: '425 µm', sieve3: '250 µm', sieve4: '180 µm', sieve5: '150 µm', finesBelow: '150 µm', finesLimit: { high: '20.0', unit: '%' },
     recoveryLimit: pct('98.0', '102.0') },
   check: { what: 'Water by KF', unit: '%', limit: { high: '0.5', unit: '%' } },

@@ -8,6 +8,27 @@ import { formulaText, retestDate, batchView, deviations, exceptions, exceptionTe
 import type { LoadedBatch } from './routes/batches.js';
 import { pageFrame, plant, runs } from './pdf.js';
 import { PLANT_TZ, plantDate, plantText } from '../shared/plant-time.js';
+import { Dec } from '../shared/templates/index.js';
+
+// Steps signed done (as output_lot_v1 counts them: the last of done and sent back is done).
+const SIGNED = ['done_awaiting_check', 'done', 'checked'];
+const quantity = (x: Value | undefined) => (x && typeof x === 'object' && !Array.isArray(x) && 'value' in x && /^\d+(\.\d+)?$/.test(x.value) ? x : undefined);
+/**
+ * Loop round 2 (1 Dec 2026: TA260009-R1 was in output_lot_v1 and MMS, but nowhere in the batch record): the lot of each
+ * solvent sent to recovery, numbered as output_lot_v1 numbers it (db/migrations/0028, TA-24): the batch number, "-R" and
+ * the place of the step among the signed steps that send a solvent with a recovered material to recovery (stage,
+ * sub-batch, step, round). Keyed by the step instance.
+ */
+export function recoveredLots(doc: LoadedBatch['doc'], steps: readonly StepView[], batchNo: string): Map<string, { lot: string; code: string; name: string }> {
+  const out = new Map<string, { lot: string; code: string; name: string }>();
+  const sent = steps.filter((v) => SIGNED.includes(v.state) && Number(quantity(v.values.toRecovery)?.value ?? 0) > 0).flatMap((v) => {
+    const s = doc.stages[v.key.stage]!.steps[v.key.step]!.settings.solvent;
+    const line = typeof s === 'object' && s !== null && 'formula' in s ? doc.formula.find((l) => l.key === s.formula) : undefined;
+    return line?.recovered ? [{ v, rec: line.recovered }] : [];
+  }).sort((a, b) => a.v.key.stage - b.v.key.stage || a.v.key.sub - b.v.key.sub || a.v.key.step - b.v.key.step || a.v.key.round - b.v.key.round);
+  sent.forEach((x, i) => out.set(x.v.id, { lot: `${batchNo}-R${i + 1}`, code: x.rec.code, name: x.rec.name }));
+  return out;
+}
 
 // A signature of the batch; `step` is the step instance of a step signature.
 export interface Signature { objectType: string; objectId: number; printedName: string; meaning: string; signedAt: Date; step: string | null }
@@ -106,7 +127,9 @@ export function batchRecordDoc(r: RecordInput, by: string, printedAt = new Date(
   content.push(table([150, 90, 70, 80, '*'], ['Material', 'Stage · role', 'Formula', 'Batch quantity', 'Lots and quantities used'], doc.formula.map((l) => {
     const q = lineQuantity(doc, [], { stage: 0, sub: 1, step: 0, round: 1 }, l, false, {});
     const used = steps.filter((v) => stepLineKey(stepOf(v)) === l.key && MATERIAL_USE.includes(stepOf(v).block.id));
-    return [small(`${l.code} · ${l.name}`), small(`${doc.stages.find((x) => x.key === l.stage)?.name ?? l.stage} · ${l.role}`), small(formulaText(l)), small(endOf(q)),
+    // Loop round 2 (1 Dec 2026, "2 units" planned beside "2 nos" used): one word for a count in the row, master data's (nos).
+    const word = (t: string) => t.replace(/\bunits\b/g, unitName('units', r.units?.get(l.materialItemId)));
+    return [small(`${l.code} · ${l.name}`), small(`${doc.stages.find((x) => x.key === l.stage)?.name ?? l.stage} · ${l.role}`), small(word(formulaText(l))), small(word(endOf(q))),
       small(used.map((v) => {
         if (stepOf(v).block.id === 'weigh') {
           const net = v.results.net;
@@ -119,6 +142,23 @@ export function batchRecordDoc(r: RecordInput, by: string, printedAt = new Date(
         return `Lot ${v.values.lot}: ${took.value} ${unitName(took.unit, unitOf(v))} · ${stepName(v)}`;
       }).join('\n') || '—')];
   })));
+
+  // Loop round 2 (1 Dec 2026): the lots the batch makes, as output_lot_v1 publishes them to MMS: the API (or the
+  // intermediate) in its containers filled and signed, and each solvent sent to recovery (TA-24).
+  const recovered = recoveredLots(doc, steps, r.batch.batchNo);
+  const filled = steps.filter((v) => ['container-fill', 'container-fill-last'].includes(stepOf(v).block.id) && SIGNED.includes(v.state) && v.results.net?.ok);
+  const packed = filled.reduce((sum, v) => sum.plus((v.results.net as { value: string }).value), new Dec(0));
+  content.push(heading('Output lots'));
+  content.push(table([90, 90, '*', 120], ['Lot', 'Kind', 'Material', 'Quantity'], [
+    [small(r.batch.batchNo, { bold: true }), small(h.intermediate ? 'intermediate' : 'API'), small(`${h.productCode} · ${h.productName}`),
+      small(filled.length ? `${packed.toFixed(3)} kg in ${filled.length} container${filled.length === 1 ? '' : 's'}` : notYet('filled'))],
+    ...steps.filter((v) => recovered.has(v.id)).map((v) => {
+      const x = recovered.get(v.id)!;
+      const n = quantity(v.values.recoveryContainers)?.value;
+      return [small(x.lot, { bold: true }), small('recovered solvent'), small(`${x.code} · ${x.name}`),
+        small(`${valueText(v.values.toRecovery)}${n ? ` in ${n} container${n === '1' ? '' : 's'}` : ''} · ${stepName(v)}`)];
+    }),
+  ]));
 
   // The deviations of the notes: the number written with the note, or the one Deviations filed from it (read live).
   const devs = deviations(events, batchEvents, r.deviationsRead);
@@ -147,7 +187,7 @@ export function batchRecordDoc(r: RecordInput, by: string, printedAt = new Date(
       const block = findBlock(st.block);
       return [
         { stack: [small(stepName(v), { bold: true }), small((ended && TERMINATED_STATE[v.state]) || (STATE[v.state] ?? v.state), { color: v.state === 'not_applicable' ? '#666666' : undefined })] },
-        { stack: block ? valueLines(block, v, who, unitOf(v)) : [] },
+        { stack: block ? valueLines(block, v, who, unitOf(v), recovered.get(v.id)) : [] },
         { stack: block ? resultLines(block, st, v, who, cutShort(ended, v, steps), unitOf(v)) : [] },
         { stack: v.events.filter((e) => e.kind !== 'value').map((e) => {
           // Demo installations only (server/demo.ts).
@@ -217,12 +257,14 @@ const countText = (name: string, v: Value | undefined) => {
   return `${v.value} container${v.value === '1' ? '' : 's'}`;
 };
 /** The recorded values; a corrected value shows the original struck through, the reason, the person and the time. */
-function valueLines(block: Block, v: StepView, who: (id: number | null) => string, stockUnit?: string): Content[] {
+function valueLines(block: Block, v: StepView, who: (id: number | null) => string, stockUnit?: string, recovered?: { lot: string; code: string; name: string }): Content[] {
   // Label answers typed while a link was off stay in the record when the link gives the value again.
   const names = new Set([...block.fields, ...handFields(block.fields, v.source)].map((f) => f.name).concat(Object.keys(v.values), v.replaced.map((x) => x.field)));
   return [...names].filter((name) => v.values[name] !== undefined || v.replaced.some((x) => x.field === name)).map((name) => {
     const changes = v.replaced.filter((x) => x.field === name);
-    const now = runs(`${fieldLabel(block.fields, name)}: ${countText(name, v.values[name]) ?? valueText(v.values[name], stockUnit)}${name in CERTIFICATE ? certificateText(v.source[name]) : sourceText(v.source[name])}`);
+    // Loop round 2: the solvent sent to recovery names the lot it becomes (output_lot_v1).
+    const lot = name === 'toRecovery' && recovered ? ` · lot ${recovered.lot} (${recovered.code} · ${recovered.name})` : '';
+    const now = runs(`${fieldLabel(block.fields, name)}: ${countText(name, v.values[name]) ?? valueText(v.values[name], stockUnit)}${lot}${name in CERTIFICATE ? certificateText(v.source[name]) : sourceText(v.source[name])}`);
     if (!changes.length) return { text: now, fontSize: 7.5 };
     return { stack: [
       { text: [...now, { text: '  CHANGED', bold: true, color: RED }], fontSize: 7.5 },
