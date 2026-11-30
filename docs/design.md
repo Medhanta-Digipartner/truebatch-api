@@ -98,6 +98,18 @@ answering) or **ok**.
   its `material_use_v1` gives it (`shared/engine/stock.ts`), checked when it is recorded or corrected and when the
   step is signed done. An MMS whose `lot_v1` has no stock yet, or a lot typed by hand, is not compared. What the other
   TrueBatch product used from the same lot is not read (each product uses its own kind of material).
+- **Dispensing ahead** (TrueBatch Tablets, 1 Dec 2026, ported): MMS publishes the lot it picked for a line before the
+  batch record has one (`report.dispense_lot_pick_v1`: `pick_id`, `batch_number`, `line_key`, the material,
+  `lot_number`, `picked_by`, `picked_at`, `product`, `pick_reason`, `change_reason`), read through the MMS link (this
+  product's rows, the batch number without case). For a weigh step whose target depends on its lot, not signed and
+  with no lot yet, the server records the standing pick (the latest of the line): one insert-only `value` event
+  without a person (`mmsPick` in its payload, `db/migrations/0034`), the lot read from MMS with its certificate values
+  as any lot is, shown "Lot … picked in MMS by … at …"; the target is then worked out for it and published with
+  `target_lot_number`. A new `pick_id` of the line (a changed pick) replaces a lot recorded from an earlier pick. While
+  a pick stands, another lot recorded here is refused (change the pick in MMS); after an undo the standing pick is
+  taken again. A pick that cannot be used (not released, expired, another material) is not recorded; why is the
+  line's `target_reason`. No pick view TrueBatch may read, or MMS down: the lot is picked here as before. Taken at
+  issue, after every action and by the per-minute job.
 - **Undo: weigh another lot** (fix 1 Dec 2026, TrueBatch Tablets A7 ported, `db/migrations/0030` to `0032`): a weigh
   step whose lot was wrong (or whose certificate values differ) is undone with a reason and a signature ("performed"),
   while no later step uses it: the next step of the stage has nothing recorded and no result of another step was
