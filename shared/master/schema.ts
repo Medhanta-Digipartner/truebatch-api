@@ -169,6 +169,17 @@ export type SettingValue = z.infer<typeof settingValueSchema>;
 export type Limit = z.infer<typeof limitSchema>;
 export type Answer = z.infer<typeof answerSchema>;
 
+/**
+ * Round 4 (API TA260014: two purified water lines both read "Purified water" in the formula table): a line whose material
+ * another line also uses may say which use it is after master data's name, "Purified water (wash of the toluene layer)".
+ * The use as written there; '' when the name is master data's name alone.
+ */
+export const lineUse = (name: string, base: string): string =>
+  name.startsWith(`${base} (`) && name.endsWith(')') ? name.slice(base.length + 2, -1) : '';
+/** Whether another formula line uses this line's material. */
+export const sharedMaterial = (doc: Pick<MasterDoc, 'formula'>, l: Pick<FormulaLine, 'materialItemId'>): boolean =>
+  doc.formula.filter((x) => x.materialItemId === l.materialItemId).length > 1;
+
 /** Every material a step may name: the formula lines. */
 export const materialLines = (doc: MasterDoc): FormulaLine[] => doc.formula;
 

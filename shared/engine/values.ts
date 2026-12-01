@@ -365,7 +365,13 @@ export function evaluate(doc: MasterDoc, events: readonly StepEvent[], key: Step
     const weighed = typeof valueOf === 'string' && valueOf.startsWith('$') ? results[valueOf.slice(1)] : undefined;
     const w = weighed?.ok ? writtenEnd(weighed).written : undefined;
     const dp = typeof around?.centreDecimals === 'number' ? Math.max(around.centreDecimals, w ? Math.min(decimalsOf(w), 6) : 0) : 0;
-    if (typeof around?.centreDecimals === 'number' && r?.ok) results[name!] = { ...r, toWeigh: roundedText(new Dec(r.value), '', dp) };
+    if (typeof around?.centreDecimals === 'number' && r?.ok) {
+      // Round 4 (Injectables TI260031 D14: "Target quantity: 0.10111 kg" over "… = 0.1011 kg"): the worked line ends with
+      // the target's figure, to its digits.
+      const toWeigh = roundedText(new Dec(r.value), '', dp);
+      const shown = r.shown.replace(/= (-?\d[\d,]*(?:\.\d+)?) (\S+)$/, (m, _n: string, u: string) => (u === r.unit ? `= ${toWeigh} ${u}` : m));
+      results[name!] = { ...r, shown, toWeigh };
+    }
   }
   return results;
 }

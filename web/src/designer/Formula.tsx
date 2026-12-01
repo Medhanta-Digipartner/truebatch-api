@@ -5,7 +5,7 @@ import { useState } from 'react';
 import type { MasterData, MasterRow } from '../api-designer.js';
 import type { Problem } from '../../../shared/master/checks.js';
 import { keyInput, lineQuantity } from '../../../shared/engine/index.js';
-import { ROLES, type FormulaLine, type MasterDoc, type Step } from '../../../shared/master/schema.js';
+import { lineUse, ROLES, sharedMaterial, type FormulaLine, type MasterDoc, type Step } from '../../../shared/master/schema.js';
 import { lineUnit, UNIT_STEPS } from '../../../shared/master/kinds.js';
 import { AnswerBox, type OnAnswer } from './CheckPanel.js';
 import { move, newKey, qtyText } from './model.js';
@@ -55,7 +55,13 @@ export function FormulaTable({ doc, onChange, md, masters, selected, onSelect, p
                 const key = keyInput(doc, l.stage);
                 return (
                   <tr key={l.key} className={selected === i ? 'sel' : bad ? 'bad-row' : ''} onClick={() => onSelect(i)}>
-                    <td><b>{l.code}</b><span className="cell-sub">{l.name}</span></td>
+                    <td><b>{l.code}</b><span className="cell-sub">{l.name}</span>
+                      {sharedMaterial(doc, l) && (() => {
+                        // Round 4: two lines of one material: each says which use it is ("wash"), after master data's name.
+                        const base = md.materials.find((m) => m.itemId === l.materialItemId)?.name ?? l.name;
+                        return <input aria-label={`Use of ${l.code} (line ${i + 1})`} placeholder="which use, e.g. wash" maxLength={80} value={lineUse(l.name, base)}
+                          onClick={(e) => e.stopPropagation()} onChange={(e) => put(i, { ...l, name: e.target.value.trim() ? `${base} (${e.target.value})` : base })} />;
+                      })()}</td>
                     <td><select aria-label={`Stage of ${l.name}`} value={l.stage} onChange={(e) => put(i, { ...l, stage: e.target.value })}>
                       {!doc.stages.some((s) => s.key === l.stage) && <option value={l.stage}>(choose)</option>}
                       {doc.stages.filter((s) => s.kind !== 'preparation' || true).map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}</select></td>

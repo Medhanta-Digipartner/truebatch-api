@@ -43,6 +43,11 @@ export function placeChecks(doc: MasterDoc, md: PlaceData): Problem[] {
   return out;
 }
 
+/** The balance fineness check alone (round 4), for the server: the active machines and rooms of master data. */
+export function finenessChecks(doc: MasterDoc, md: PlaceData): Problem[] {
+  return balanceChecks(doc, md.equipment.filter((m) => m.active !== false), dispensingRooms(doc, md.rooms.filter((r) => r.active !== false)));
+}
+
 /** A balance's readability in g; null when master data does not give it. */
 export function readabilityG(m: BalanceFigures): Dec | null {
   const r = m.readability === null || m.readability === undefined || m.readability === '' ? null : new Dec(String(m.readability));
@@ -58,8 +63,11 @@ const GRAMS: Record<string, number> = { mg: 0.001, g: 1, kg: 1000 };
  * balance than any balance of the master's dispensing rooms. MMS weighs a line only on a booth of those rooms whose
  * balance reads to a tenth of the tolerance or finer (± 0.5 % of 10 g = ± 0.05 g needs 0.005 g): the master check says
  * so while the master is written. Balances without a readability in master data are not judged (no warning while one of
- * them stands there). The line's nominal batch quantity is used (an adjusted target differs by a few per cent). A
- * warning, as TA-11: master data changes (a finer balance is added) without a new master version, and MMS checks again.
+ * them stands there). The line's nominal batch quantity is used (an adjusted target differs by a few per cent).
+ * Round 4 (API TA260015: MMS refused every booth of an approved master): an error, not a warning, when no balance there
+ * can weigh the line, and the server checks it too (the check answer, and "Send for review" and approval refuse it,
+ * server/routes/masters.ts); a batch of an effective master still issues (master data may have changed since), and
+ * MMS checks the booth again at weighing.
  */
 export function balanceChecks(doc: MasterDoc, machines: readonly (PickMachine & BalanceFigures)[], dispensing: readonly string[]): Problem[] {
   const out: Problem[] = [];
@@ -80,7 +88,7 @@ export function balanceChecks(doc: MasterDoc, machines: readonly (PickMachine & 
     if (!balances.length || known.some((k) => !k.r)) return;
     if (known.some((k) => k.r!.lte(need))) return;
     const finest = known.reduce((a, b) => (b.r!.lt(a.r!) ? b : a));
-    out.push({ level: 'warning', path: `stages[${si}].steps[${ti}]`, rule: 'TA-11', message: `${line.name}: ± ${tol.toString()} % of ${gText(qG)} is ± ${gText(bandG)}, which needs a balance reading to ${gText(need)} or finer (a tenth of the tolerance); the finest balance in the master's dispensing rooms (${dispensing.join(', ')}) is ${finest.m.code}, reading to ${gText(finest.r!)}. MMS would refuse every booth for this line: widen the tolerance, or engineering puts a finer balance in a dispensing room (master data)` });
+    out.push({ level: 'error', path: `stages[${si}].steps[${ti}]`, rule: 'TA-11', message: `${line.name}: ± ${tol.toString()} % of ${Number(new Dec(q.value).toPrecision(4))} ${q.unit} is ± ${gText(bandG)}, which needs a balance reading to ${gText(need)} or finer (a tenth of the tolerance); the finest balance in the master's dispensing rooms (${dispensing.join(', ')}) is ${finest.m.code}, reading to ${gText(finest.r!)}. MMS would refuse every booth for this line: widen the tolerance, or engineering puts a finer balance in a dispensing room (master data)` });
   }));
   return out;
 }

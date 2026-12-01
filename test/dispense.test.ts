@@ -78,6 +78,8 @@ describe('the requirement and the weighings, worked out in the engine', () => {
     // 0.0200 kg against 0.02014 kg is −0.7 %: out of ± 0.5 % (MMS, reading the published 0.02014 kg, says the same).
     expect(out.netCheck).toMatchObject({ check: { pass: false, shown: expect.stringMatching(/^0\.0200+ kg is -0\.7 % from 0\.02014 kg \(target\); limit ± 0\.5 %: OUT OF LIMITS$/) } });
     expect(at('0.02005').netCheck).toMatchObject({ check: { pass: true } });
+    // Round 4 (Injectables TI260031 D14): the worked line ends with the target's figure ("… = 0.02014 kg").
+    expect(out.target!.ok && out.target!.shown).toMatch(/= 0\.02014 kg$/);
   });
 
   it('target_reason: why a target is not known yet, in words for the booth; null once it is', () => {
