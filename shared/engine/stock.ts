@@ -4,7 +4,7 @@
  * as MMS counts it. MMS shows a lot's available stock as its own balance less what the TrueBatch products used (MMS
  * D-57 to D-59); a lot is not used beyond it while MMS answers.
  */
-import { stepLine, type MasterDoc, type Step } from '../master/schema.js';
+import { stepLine, stepLineKey, type MasterDoc, type Step } from '../master/schema.js';
 import { Dec } from '../templates/index.js';
 import type { Stored, Value } from './values.js';
 import type { StepView } from './batch.js';
@@ -189,3 +189,27 @@ export function retestDate(doc: MasterDoc, steps: readonly StepView[], manufactu
   return [end, ...apiLots].sort()[0];
 }
 const lineOf = (doc: MasterDoc, st: Step) => stepLine(doc, st);
+
+/**
+ * Loop round 3b (1 Dec 2026, TA260013: weighed lot O26-0018, "Lot charged: O26-0008" accepted): a charge step (gmp
+ * 'charge-in') charges what was dispensed for its formula line in this batch, so its lot is one of the lots the line's
+ * weighing steps took (pulled from them, never picked from MMS's list); another lot is refused, and so is a charge
+ * before any of the line's weighings has a lot. A line the master weighs nowhere (a liquid charged straight from its
+ * lot): null, not compared. `lots`: the lots it may take.
+ */
+export function chargeLots(doc: MasterDoc, steps: readonly StepView[], key: { stage: number; step: number }, isWeighing: (block: { id: string; version: number }) => boolean): { line: string; lots: string[] } | null {
+  const st = doc.stages[key.stage]?.steps[key.step];
+  const line = st ? stepLineKey(st) : undefined;
+  if (!line) return null;
+  if (!doc.stages.some((s) => s.steps.some((x) => isWeighing(x.block) && stepLineKey(x) === line))) return null;
+  const lots = steps.filter((v) => { const x = doc.stages[v.key.stage]?.steps[v.key.step]; return !!x && isWeighing(x.block) && stepLineKey(x) === line && typeof v.values.lot === 'string'; })
+    .map((v) => String(v.values.lot).trim());
+  const m = st ? stepLine(doc, st) : undefined;
+  return { line: m ? `${m.code} ${m.name}` : line, lots: [...new Set(lots)] };
+}
+export function chargeLotRefusal(c: { line: string; lots: string[] } | null, lot: string): string | null {
+  if (!c) return null;
+  if (!c.lots.length) return `No lot of ${c.line} has been weighed in this batch yet: weigh it first, then charge the lot weighed.`;
+  if (c.lots.some((x) => x.toLowerCase() === lot.trim().toLowerCase())) return null;
+  return `Lot ${lot} was not dispensed for ${c.line} in this batch: the weighing took lot ${c.lots.join(', ')}. Charge the lot weighed.`;
+}

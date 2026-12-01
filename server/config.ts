@@ -42,3 +42,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, product: Produc
   const own = env[`${product.id.toUpperCase()}_DATABASE_URL`];
   return schema.parse({ ...env, DATABASE_URL: env.DATABASE_URL ?? own, OIDC_CLIENT_ID: env.OIDC_CLIENT_ID ?? product.id, BATCH_PREFIX: env.BATCH_PREFIX ?? product.batchPrefix });
 }
+
+/**
+ * Loop round 3 (1 Dec 2026): the links to the other TrueBatch products' material_use_v1 (server/links.ts siblings), by
+ * product, from <PRODUCT>_DATABASE_URL as the platform writes each link (this product's own database is not one).
+ */
+export const siblingUrls = (env: NodeJS.ProcessEnv, product: Product, names: readonly string[]): Record<string, string> =>
+  Object.fromEntries(names.filter((p) => p !== product.id).map((p) => [p, env[`${p.toUpperCase()}_DATABASE_URL`]?.trim() ?? '']).filter(([, u]) => u));

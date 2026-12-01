@@ -17,7 +17,7 @@ import { inLogbook } from '../shared/engine/picks.js';
 
 let t: TestApp;
 let provider: Sql;
-const S: Record<'dv' | 'qms' | 'lb' | 'mms', string> = { dv: '', qms: '', lb: '', mms: '' };
+const S: Record<'dv' | 'qms' | 'lb' | 'mms' | 'sib', string> = { dv: '', qms: '', lb: '', mms: '', sib: '' };
 const cookies: Record<string, string> = {};
 const ids: Record<string, number> = {};
 const item = (itemId: string, c: string, name: string) => ({ itemId, code: c, name, version: 1, active: true });
@@ -27,7 +27,9 @@ beforeAll(async () => {
     for (const k of Object.keys(S) as (keyof typeof S)[]) S[k] = `${db.schema}_${k}`;
     // The planned and published views, as tables with the same columns (the providers' own contracts).
     await db.owner.unsafe(`
-      create schema ${S.dv}; create schema ${S.qms}; create schema ${S.lb}; create schema ${S.mms};
+      create schema ${S.dv}; create schema ${S.qms}; create schema ${S.lb}; create schema ${S.mms}; create schema ${S.sib};
+      -- Loop round 3: another TrueBatch product (Tablets) and its live material_use_v1.
+      create table ${S.sib}.material_use_v1 (batch_number text, lot_number text, quantity numeric, unit text, from_mms boolean);
       create table ${S.dv}.deviation_v1 (number text, status text, classification text, opened_at timestamptz, closed_at timestamptz, product text, batch text,
         batch_norm text, outcome text, read_at timestamptz default now(), data_as_of timestamptz default now(), title text, source_ref text);
       create table ${S.qms}.change_v1 (number text, status text, title text, products text, qa_approved_at timestamptz, closed_at timestamptz,
@@ -40,8 +42,8 @@ beforeAll(async () => {
         read_at timestamptz default now(), data_as_of timestamptz default now(), stock numeric, unit text);
       create table ${S.mms}.lot_test_v1 (lot_number text, report_ref text, test text, specification text, result text, value numeric, unit text, basis text,
         tested_at timestamptz, read_at timestamptz default now(), data_as_of timestamptz default now());
-      grant usage on schema ${S.dv}, ${S.qms}, ${S.lb}, ${S.mms} to truebatch_api_app;
-      grant select on all tables in schema ${S.dv}, ${S.qms}, ${S.lb}, ${S.mms} to truebatch_api_app;
+      grant usage on schema ${S.dv}, ${S.qms}, ${S.lb}, ${S.mms}, ${S.sib} to truebatch_api_app;
+      grant select on all tables in schema ${S.dv}, ${S.qms}, ${S.lb}, ${S.mms}, ${S.sib} to truebatch_api_app;
       insert into ${S.qms}.change_v1 (number, status, title, products, qa_approved_at) values
         ('CC-2026-0001', 'implementation', 'New supplier of lactose', 'API-001', now()), ('CC-2026-0002', 'qa', 'Press speed', null, null),
         ('CC-2026-0003', 'rejected', 'Drop the coating', null, now()),
@@ -71,7 +73,8 @@ beforeAll(async () => {
         ('API-OK', 'QC-26-101', 'Identity', 'complies', null, null, null), ('API-ASIS', 'QC-26-102', 'Assay', '98.0 %', 98.0, '%', 'as is'),
         ('API-NOLOD', 'QC-26-109', 'Assay', '99.0 %', 99.0, '%', 'dried');`);
     provider = connect(TEST_DATABASE_URL, { role: 'truebatch_api_app', link: true });
-    return links({ deviations: provider, qms: provider, logbook: provider, mms: provider }, { deviations: S.dv, qms: S.qms, logbook: S.lb, mms: S.mms });
+    return links({ deviations: provider, qms: provider, logbook: provider, mms: provider }, { deviations: S.dv, qms: S.qms, logbook: S.lb, mms: S.mms },
+      [{ product: 'truebatch', sql: provider, schema: S.sib }]);
   });
   t.master.materials_.push({ ...item('prd-1', 'API-001', 'Examplone hydrochloride'), category: 'API', unit: 'kg' },
     { ...item('p', 'P', 'P'), category: 'API', unit: 'kg' });
@@ -341,8 +344,15 @@ describe('TA-12 MMS: only released, in-date lots of the material; certificate va
         .toEqual(['The lot expired or passed its retest date on 31 Jan 2020: it may not be used.']);
       expect(await problems(record(b.id, '0.1.1.1', { ...charge, 'lot.released': 'no', 'lot.expiry': '2099-01-31' })))
         .toEqual(['Lot charged: the label says RELEASED (approved by QC): if not, do not use it; use another, or raise a deviation.']);
+      // Loop round 3b (TA260013): a charge takes the lot its line's weighing took (API-OK), typed by hand too.
+      expect(await problems(record(b.id, '0.1.1.1', { ...charge, lot: 'API-ASIS', ...handLabels('lot', 'lot') })))
+        .toEqual(expect.arrayContaining([expect.stringMatching(/^Lot API-ASIS was not dispensed for .+ in this batch: the weighing took lot API-OK\. Charge the lot weighed\.$/)]));
       expect((await record(b.id, '0.1.1.1', { ...charge, ...handLabels('lot', 'lot') })).statusCode).toBe(200);
     } finally { await restore(S.mms); }
+    // The charge step's pick list offers only the lot weighed for its line; another lot picked from MMS is refused.
+    const offered = (await as('asha', 'GET', `/api/mms/lots?material=mat-ksm&batch=${b.id}&step=0.1.1.1`)).json() as { lots: { lotNumber: string }[] };
+    expect(offered.lots.map((l) => l.lotNumber)).toEqual(['API-OK']);
+    expect(await problems(record(b.id, '0.1.1.1', { lot: 'API-ASIS' }))).toEqual([expect.stringMatching(/^Lot API-ASIS was not dispensed for /)]);
     const s = await stepOf(b.id, '0.1.1.1');
     expect(s.source.lot).toEqual({ from: 'hand', link: 'mms', state: 'down' });
     expect(s.values).toMatchObject({ 'lot.released': 'yes', 'lot.expiry': '2099-12-31' });
@@ -460,6 +470,48 @@ describe('TA-12 MMS: only released, in-date lots of the material; certificate va
     } finally {
       await t.owner.unsafe(`delete from ${S.mms}.lot_v1 where lot_number = 'API-0'`);
       await t.owner.unsafe(`alter table ${S.mms}.lot_v1 drop column if exists stock_after_use`);
+    }
+  });
+
+  it('loop round 3 (1 Dec 2026, a lot at −0.428 kg): every TrueBatch product\'s live use counts, and two products taking the last stock of a lot cannot both pass', async () => {
+    // API-R: 10 kg in MMS; TrueBatch Tablets has used 4 kg (MMS has not read it yet) and 3 kg it took through MMS
+    // dispensing (already off MMS's stock: not counted again). 6 kg are left for this product.
+    await t.owner.unsafe(`insert into ${S.mms}.lot_v1 (lot_number, kind, material_master_id, material_code, status, expiry_date, qc_report_ref, stock, unit)
+        values ('API-R', 'material', 'mat-ksm', 'MAT-001', 'approved', '2099-01-31', 'QC-26-107', 10, 'kg');
+      insert into ${S.mms}.lot_test_v1 (lot_number, report_ref, test, result, value, unit, basis) values ('API-R', 'QC-26-107', 'Assay', '99.1 %', 99.1, '%', 'dried'),
+        ('API-R', 'QC-26-107', 'LOD', '0.4 %', 0.4, '%', 'as is');
+      insert into ${S.sib}.material_use_v1 values ('TB260030', 'API-R', 4, 'kg', false), ('TB260030', 'api-r', 3, 'kg', true)`);
+    const c = await issue(granulation());
+    await act('asha', c.id, '0.1.0.1', 'start');
+    try {
+      expect(await problems(record(c.id, '0.1.0.1', { lot: 'API-R', balance: 'eq-bal', gross: '7.000', tare: '0.850' }))).toEqual([
+        'Lot API-R has 6 kg available in MMS (10 kg in stock less 0 kg already used in TrueBatch API and 4 kg used by the other TrueBatch products): 6.15 kg cannot be taken from it. Take at most 6 kg, or another lot.']);
+      type Lots = { lots: { lotNumber: string; left: string | null }[] };
+      expect(((await as('asha', 'GET', `/api/mms/lots?material=mat-ksm&batch=${c.id}&step=0.1.0.1`)).json() as Lots).lots.find((l) => l.lotNumber === 'API-R')?.left).toBe('6');
+      // The race: Tablets is booking 4 kg of the lot under MMS's lock when this product weighs 5.15 kg.
+      const other = await t.owner.reserve();
+      try {
+        await other`select pg_advisory_lock(hashtextextended('medhanta-lot:api-r', 0))`;
+        let settled = false;
+        const mine = record(c.id, '0.1.0.1', { lot: 'API-R', balance: 'eq-bal', gross: '6.000', tare: '0.850' }).then((r) => { settled = true; return r; });
+        await new Promise((r) => setTimeout(r, 400));
+        expect(settled).toBe(false);   // waits for the other product's issue
+        await t.owner.unsafe(`insert into ${S.sib}.material_use_v1 values ('TB260031', 'API-R', 4, 'kg', false)`);
+        await other`select pg_advisory_unlock(hashtextextended('medhanta-lot:api-r', 0))`;
+        expect(await problems(mine)).toEqual([
+          'Lot API-R has 2 kg available in MMS (10 kg in stock less 0 kg already used in TrueBatch API and 8 kg used by the other TrueBatch products): 5.15 kg cannot be taken from it. Take at most 2 kg, or another lot.']);
+      } finally {
+        other.release();
+      }
+      // The other product's link down: MMS's figure and this product's own use only (as before), never an error.
+      await t.owner.unsafe(`revoke select on all tables in schema ${S.sib} from truebatch_api_app`);
+      try {
+        expect((await record(c.id, '0.1.0.1', { lot: 'API-R', balance: 'eq-bal', gross: '6.000', tare: '0.850' })).statusCode).toBe(200);
+      } finally {
+        await t.owner.unsafe(`grant select on all tables in schema ${S.sib} to truebatch_api_app`);
+      }
+    } finally {
+      await t.owner.unsafe(`delete from ${S.mms}.lot_v1 where lot_number = 'API-R'; delete from ${S.mms}.lot_test_v1 where lot_number = 'API-R'`);
     }
   });
   it('TA-12 a lot from MMS after a lot typed by hand: the label answers of the typed lot are not asked of it, so the step can be signed; they stay in its history', async () => {
@@ -850,7 +902,7 @@ describe('the views TrueBatch publishes', () => {
     await e(0, 'corrected', { values: { tare: { value: '0.502', unit: 'kg' } }, results: { net: net('10.150') }, reason: 'Tare misread' }, '2026-11-15 08:20+00');
     expect(await rows()).toMatchObject([{ lot_number: 'API-L1', quantity: '10.150', status: 'corrected' }]);
     expect(await columns('material_use_v1')).toEqual(['batch_number text', 'lot_number text', 'material_code text', 'material_master_id text', 'quantity numeric', 'unit text',
-      'dispensed_at timestamp with time zone', 'step text', 'event_id bigint', 'status text', 'read_at timestamp with time zone', 'data_as_of timestamp with time zone', 'step_name text']);
+      'dispensed_at timestamp with time zone', 'step text', 'event_id bigint', 'status text', 'read_at timestamp with time zone', 'data_as_of timestamp with time zone', 'step_name text', 'from_mms boolean']);
   });
 
   it('material_use_v1 gives MMS the quantity in the material\'s unit in master data, read at signing: grams exactly in kg; without it, the step\'s unit', async () => {
