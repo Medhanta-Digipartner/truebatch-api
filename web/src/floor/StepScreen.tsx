@@ -15,6 +15,7 @@ import { CERTIFICATE, fieldLabel, handEntered, LINK_OF } from '../../../shared/e
 import { askedFields, cutShort, limitedFields, notYetText } from '../../../shared/engine/batch.js';
 import { lineQuantity } from '../../../shared/engine/values.js';
 import { plantText } from '../../../shared/plant-time.js';
+import { outOfLimitsThen } from '../../../shared/engine/plain.js';
 import { dispensingRooms, emptyNote, inLogbook, machineRefusal, roomRefusal } from '../../../shared/engine/picks.js';
 import { materialLines, stepLine } from '../../../shared/master/schema.js';
 import { unitName } from '../../../shared/engine/stock.js';
@@ -548,7 +549,7 @@ function Replaced({ h, field, names, label, mdUnit }: { h: History | null; field
   const list = h?.replaced.filter((r) => r.field === field) ?? [];
   return <>{list.map((r, i) => (
     <p key={i} className="corrected">{label && `${label}: `}<s>{valueText(r.was, mdUnit)}</s> → {valueText(r.now, mdUnit)} · {r.outOfLimits?.length ? 'out of limits, changed before signing' : 'corrected'} by {names.get(r.person) ?? '—'}, {plainClock(r.at)}: “{r.reason}”
-      {r.outOfLimits?.length ? <small className="muted"> Out of limits then: {r.outOfLimits.join('; ')}</small> : null}</p>
+      {r.outOfLimits?.length ? <small className="muted"> Out of limits then: {outOfLimitsThen(r.outOfLimits)}</small> : null}</p>
   ))}</>;
 }
 
