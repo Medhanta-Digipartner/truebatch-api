@@ -39,10 +39,13 @@ describe('reading_v1', () => {
       ['temperature', 'temperatureLimit', 'each'], ['pressure', 'pressureLimit', 'each'], ['ph', 'phLimit', 'each'], ['ipcResult', 'ipcLimit', 'each']]);
     expect(readingParameters().filter((p) => p.block === 'column').map((p) => [p.field, p.limitSetting, p.limitOf])).toEqual([
       ['volume', null, null], ['result', 'resultLimit', 'each']]);
-    // Every block with a number field is listed (one block id per block: the list is keyed by it).
-    const withNumbers = BLOCKS.filter((b) => b.fields.some((f) => f.kind === 'number')).map((b) => b.id);
+    // Every block with a number field is listed (the list is keyed by the block id: the versions of a block, loop round
+    // 5's Sieve or mill 1 and 2, have the same number fields).
+    const withNumbers = [...new Set(BLOCKS.filter((b) => b.fields.some((f) => f.kind === 'number')).map((b) => b.id))];
     expect([...new Set(readingParameters().map((p) => p.block))]).toEqual(withNumbers);
-    expect(new Set(BLOCKS.map((b) => b.id)).size).toBe(BLOCKS.length);
+    expect(new Set(BLOCKS.map((b) => `${b.id}@${b.version}`)).size).toBe(BLOCKS.length);
+    const numbers = (b: (typeof BLOCKS)[number]) => b.fields.filter((f) => f.kind === 'number').map((f) => f.name).join();
+    for (const b of BLOCKS) expect(numbers(b), b.id).toBe(numbers(BLOCKS.find((x) => x.id === b.id)!));
   });
 
   it('one row per reading of a step signed done, with the master\'s limits; an optional limit left unset gives none; the current value after a correction', async () => {

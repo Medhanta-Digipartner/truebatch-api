@@ -7,6 +7,7 @@ import { masterChecks } from '../shared/master/checks.js';
 import { batchRecordDoc, type RecordInput } from '../server/batch-record.js';
 import type { MasterDoc } from '../shared/master/schema.js';
 import { at, ev, small, unplaced } from './engine-fixture.js';
+import { LIBRARY } from '../web/src/designer/model.js';
 // The problems, without the rooms a stage must name (TA-11): the fixtures name none.
 const checks = (d: Parameters<typeof masterChecks>[0]) => unplaced(masterChecks(d));
 
@@ -56,6 +57,24 @@ describe('the API blocks', () => {
     // A packing step alone is not a Pack and label stage (TA-26, tested in master-checks.test.ts); the fixture's line x is
     // in kg, so a step counting it in units is TB-P4 (tested in not-batch.test.ts).
     expect(checks(using(id, settings, options)).filter((p) => p.rule !== 'TA-26' && p.rule !== 'TB-P4').map((p) => `${p.path}: ${p.message}`)).toEqual([]);
+  });
+
+  it('loop round 5 (TA260017 took "1.0 mm" on "Delump through the 2 mm screen"): Sieve or mill version 2 has the master set the screen size and the floor confirm it; a different screen fails the check', () => {
+    const v2 = findBlock({ id: 'sieve', version: 2 })!;
+    expect(blockProblems(v2)).toEqual([]);
+    // A new master step takes version 2 (the designer's library lists the latest only); version 1 stays for old masters.
+    expect(LIBRARY.filter((b) => b.id === 'sieve').map((b) => b.version)).toEqual([2]);
+    expect(findBlock({ id: 'sieve', version: 1 })!.fields.map((f) => f.name)).toContain('screen');
+    expect(v2.fields.some((f) => f.name === 'screen')).toBe(false);
+    const step = (settings: object) => small([{ role: 'Production operator', steps: [{ key: 'sieve', block: { id: 'sieve', version: 2 }, checker: true, settings }, yieldStep] }]);
+    expect(checks(step({})).map((p) => p.message)).toContain('Screen size (aperture or mesh) is not set');
+    const doc = step({ screen: '2.0 mm' });
+    expect(checks(doc).map((p) => p.message)).toEqual([]);
+    const k = { stage: 0, sub: 1, step: 0, round: 1 };
+    const yes = { screenOk: 'yes', intactBefore: 'yes', intactAfter: 'yes' };
+    expect(evaluate(doc, [], k, yes).screenCheck).toMatchObject({ ok: true, check: { pass: true } });
+    const other = evaluate(doc, [], k, { ...yes, screenOk: 'no' });
+    expect(other.screenCheck).toMatchObject({ ok: true, check: { pass: false, shown: 'Screen fitted is the size shown: no: FAIL' } });
   });
 
   it('an overage may be set on any line (T16): 100 kg with 10 % is 110 kg', () => {

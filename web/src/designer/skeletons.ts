@@ -3,9 +3,8 @@
 // master check lists them. Every stage is worked in a room, so each starts with line clearance (TA-10). Pack and label
 // is the last stage of every skeleton (owner, 18 Nov 2026); its yield is on the output of the stage before it. A stage
 // starts with the rooms it usually runs in, by the usual area names; the master check asks for the rest (TA-11).
-import { findBlock } from '../../../shared/blocks/index.js';
 import type { MasterDoc, SettingValue, Stage, Step } from '../../../shared/master/schema.js';
-import { stepFrom } from './model.js';
+import { LIBRARY, stepFrom } from './model.js';
 
 type Header = MasterDoc['header'];
 interface StepPlan { block: string; key?: string; name?: string; checker?: boolean; settings?: (h: Header) => Record<string, SettingValue>; minMinutes?: number }
@@ -88,7 +87,8 @@ export function skeletonStages(id: string, h: Header): Stage[] {
     key: p.key, name: p.name, kind: p.kind ?? 'normal', roomTypes: p.rooms ?? [], machineTypes: [], role: p.role, uses: p.uses ?? [],
     ...(p.produces ? { produces: { name: p.produces[0], holdHours: p.produces[1] } } : {}),
     steps: [{ block: 'line-clearance' }, ...p.steps].reduce<Step[]>((steps, sp) => {
-      const block = findBlock({ id: sp.block, version: 1 })!;
+      // The latest version of the block (loop round 5: Sieve or mill version 2, the screen size set by the master).
+      const block = LIBRARY.find((b) => b.id === sp.block)!;
       const base = stepFrom(block, steps.map((t) => t.key));
       const settings = Object.fromEntries(Object.entries({ ...base.settings, ...sp.settings?.(h) }).filter(([, v]) => v !== ''));
       // A block that repeats (rounds until its stop check) starts with 50 rounds at most; readings at intervals every 60 min.

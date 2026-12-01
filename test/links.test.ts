@@ -671,7 +671,9 @@ describe('the views TrueBatch publishes', () => {
     // The lots that go to stores (plan section 6), for MMS.
     expect(await columns('output_lot_v1')).toEqual(['lot_number text', 'kind text', 'material_code text', 'material_master_id text', 'quantity numeric', 'unit text',
       'containers integer', 'manufactured_on date', 'retest_on date', 'released boolean', 'released_at timestamp with time zone', 'batch_number text',
-      'read_at timestamp with time zone', 'data_as_of timestamp with time zone']);
+      'read_at timestamp with time zone', 'data_as_of timestamp with time zone',
+      // Loop round 5 (0041): the CoA number QC approved the batch with, for MMS's lot (lot_v1.qc_report_ref).
+      'coa_number text']);
   });
 
   it('the Logbook\'s and Deviations\' own queries read TrueBatch batches, the equipment they used and the notes', async () => {
@@ -852,6 +854,28 @@ describe('the views TrueBatch publishes', () => {
     // TA-25: a lot of the API itself in the batch (a blend) whose retest date comes first: the blend's is not later.
     await add(0, 1, 1, 'value', { values: { lot: 'API9-OLD', 'lot.expiry': '2028-03-31' } });
     expect((await lots())[0]).toMatchObject({ retest_on: '2028-03-31' });
+  });
+
+  it('TA-25 loop round 5 (TA260019 read "QC report —" in MMS): output_lot_v1 gives the CoA number QC approved the batch with; none before, none on a recovered solvent', async () => {
+    const [u] = await t.owner<{ id: number }[]>`select id::int from users order by id limit 1`;
+    const doc = { header: { productCode: 'API-7', productItemId: 'mat-api7', productName: 'CoA test API', retestMonths: 36 },
+      formula: [{ key: 'tol', materialItemId: 'mat-tol', code: 'MAT-005', name: 'Toluene', recovered: { materialItemId: 'mat-tolr', code: 'MAT-005R', name: 'Toluene, recovered' } }],
+      stages: [{ key: 'step', steps: [{ key: 'distil', block: { id: 'distil', version: 1 }, settings: { solvent: { formula: 'tol' } } }] },
+      { key: 'pack', steps: [{ key: 'fill', block: { id: 'container-fill', version: 1 } }] }] };
+    const [v] = await t.owner<{ id: number }[]>`insert into master_versions (version_no, doc, created_by) values (1, ${t.owner.json(doc as never)}, ${u!.id}) returning id::int`;
+    const [b] = await t.owner<{ id: number }[]>`insert into batches (batch_no, master_version_id, issued_by) values ('LOT-7', ${v!.id}, ${u!.id}) returning id::int`;
+    const add = (stage: number, kind: string, payload: object) => t.owner`
+      insert into step_events (batch_id, stage, sub, step, round, kind, payload, person_id) values (${b!.id}, ${stage}, 1, 0, 1, ${kind}, ${t.owner.json(payload as never)}, ${u!.id})`;
+    await add(0, 'started', {});
+    await add(0, 'value', { values: { toRecovery: { value: '50', unit: 'L' }, recoveryContainers: { value: '2', unit: 'units' } } });
+    await add(0, 'done', {});
+    await add(1, 'value', { values: {}, results: { net: { ok: true, value: '10.000', unit: 'kg', shown: '' } } });
+    await add(1, 'done', {});
+    const coas = async () => (await t.owner.unsafe(`select lot_number, coa_number from ${rep()}.output_lot_v1 where batch_number = 'LOT-7' order by lot_number`));
+    expect(await coas()).toEqual([{ lot_number: 'LOT-7', coa_number: null }, { lot_number: 'LOT-7-R1', coa_number: null }]);
+    await t.owner`insert into batch_events (batch_id, kind, payload, person_id) values (${b!.id}, 'production_approved', '{}', ${u!.id})`;
+    await t.owner`insert into batch_events (batch_id, kind, payload, person_id) values (${b!.id}, 'qc_approved', ${t.owner.json({ reportNo: 'COA2600415' })}, ${u!.id})`;
+    expect(await coas()).toEqual([{ lot_number: 'LOT-7', coa_number: 'COA2600415' }, { lot_number: 'LOT-7-R1', coa_number: null }]);
   });
 
   it('TA-25 output_lot_v1 counts the part-filled last container (Fill and label the last container) with the full ones', async () => {

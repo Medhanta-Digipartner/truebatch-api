@@ -31,6 +31,8 @@ const SETTINGS: Record<string, Step['settings']> = {
   'dry-constant': { maxChange: '0.5 g' },
   'sub-batch-combine': { accountabilityLimit: pct('99.0', '100.5') },
   micronise: { pressureLimit: { low: '6.0', high: '8.0', unit: 'bar' }, feedRateLimit: { low: '5', high: '15', unit: 'kg/h' } },
+  // Loop round 5: Sieve or mill version 2 (the master sets the screen size; version 1 has no setting).
+  'sieve@2': { screen: '2.0 mm' },
   'sieve-analysis': { sieve1: '850 µm', sieve2: '425 µm', sieve3: '250 µm', sieve4: '180 µm', sieve5: '150 µm', finesBelow: '150 µm', finesLimit: { high: '20.0', unit: '%' },
     recoveryLimit: pct('98.0', '102.0') },
   check: { what: 'Water by KF', unit: '%', limit: { high: '0.5', unit: '%' } },
@@ -81,15 +83,17 @@ function crashes(doc: MasterDoc, all: boolean): string[] {
 const header = { productItemId: 'p', productCode: 'P', productName: 'P', batchSize: '100.0', mw: '300.0', retestMonths: 24, dispensingRooms: ['DSP-01'] };
 const formula = [{ key: 'x', materialItemId: 'm', code: 'M', name: 'M', stage: 's', role: 'starting material', quantity: '100.0', unit: 'kg', mw: '250.0',
   adjust: { potency: { basis: 'as is', standardIs: 'anhydrous' }, overage: { percent: '2' } } }];
+/** The settings of a block: of its version where a later version changed them ("sieve@2"). */
+const settingsOf = (b: Block) => SETTINGS[`${b.id}@${b.version}`] ?? SETTINGS[b.id] ?? {};
 /** A small master of one block with all its settings set. */
 function using(b: Block): MasterDoc {
-  const step = (x: Block) => ({ key: x.id, block: { id: x.id, version: x.version }, checker: x.checker, settings: SETTINGS[x.id] ?? {} });
+  const step = (x: Block) => ({ key: x.id, block: { id: x.id, version: x.version }, checker: x.checker, settings: settingsOf(x) });
   return masterSchema.parse({ header, formula, stages: [{ key: 's', name: 'Stage', kind: 'normal', steps: [step(b)] }] });
 }
 
 describe('the sweep: no template crashes on any block or test master', () => {
-  it.each(BLOCKS.map((b) => [b.id, b] as const))('%s: all its settings set, its fields filled, required only or all, in two rounds', (id, b) => {
-    expect(Object.keys(SETTINGS[id] ?? {}).sort()).toEqual(b.settings.map((s) => s.name).sort());
+  it.each(BLOCKS.map((b) => [`${b.id} version ${b.version}`, b] as const))('%s: all its settings set, its fields filled, required only or all, in two rounds', (_id, b) => {
+    expect(Object.keys(settingsOf(b)).sort()).toEqual(b.settings.map((s) => s.name).sort());
     for (const all of [false, true]) expect(crashes(using(b), all)).toEqual([]);
     // Its limits and targets are of the kinds of the values they check (TA-01).
     expect(masterChecks(using(b)).filter((p) => /every reading would be refused/.test(p.message))).toEqual([]);

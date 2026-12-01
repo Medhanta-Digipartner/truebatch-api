@@ -68,6 +68,8 @@ const GRAMS: Record<string, number> = { mg: 0.001, g: 1, kg: 1000 };
  * can weigh the line, and the server checks it too (the check answer, and "Send for review" and approval refuse it,
  * server/routes/masters.ts); a batch of an effective master still issues (master data may have changed since), and
  * MMS checks the booth again at weighing.
+ * Loop round 5 (D16): the message names the formula line (its number and code, as the formula table shows it) and ends
+ * with a full stop.
  */
 export function balanceChecks(doc: MasterDoc, machines: readonly (PickMachine & BalanceFigures)[], dispensing: readonly string[]): Problem[] {
   const out: Problem[] = [];
@@ -88,7 +90,7 @@ export function balanceChecks(doc: MasterDoc, machines: readonly (PickMachine & 
     if (!balances.length || known.some((k) => !k.r)) return;
     if (known.some((k) => k.r!.lte(need))) return;
     const finest = known.reduce((a, b) => (b.r!.lt(a.r!) ? b : a));
-    out.push({ level: 'error', path: `stages[${si}].steps[${ti}]`, rule: 'TA-11', message: `${line.name}: ± ${tol.toString()} % of ${Number(new Dec(q.value).toPrecision(4))} ${q.unit} is ± ${gText(bandG)}, which needs a balance reading to ${gText(need)} or finer (a tenth of the tolerance); the finest balance in the master's dispensing rooms (${dispensing.join(', ')}) is ${finest.m.code}, reading to ${gText(finest.r!)}. MMS would refuse every booth for this line: widen the tolerance, or engineering puts a finer balance in a dispensing room (master data)` });
+    out.push({ level: 'error', path: `stages[${si}].steps[${ti}]`, rule: 'TA-11', message: `Formula line ${doc.formula.indexOf(line) + 1}, ${line.code} ${line.name}: ± ${tol.toString()} % of ${Number(new Dec(q.value).toPrecision(4))} ${q.unit} is ± ${gText(bandG)}, which needs a balance reading to ${gText(need)} or finer (a tenth of the tolerance); the finest balance in the master's dispensing rooms (${dispensing.join(', ')}) is ${finest.m.code}, reading to ${gText(finest.r!)}. MMS would refuse every booth for this line: widen the tolerance, or engineering puts a finer balance in a dispensing room (master data).` });
   }));
   return out;
 }

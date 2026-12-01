@@ -95,7 +95,7 @@ function describe(b: Band, unit: string, lowStrict: boolean, highStrict: boolean
 
 /**
  * Compares a full-precision value (in `valueUnit`) with a limit. `written`: the value as typed with its unit, for a
- * reading recorded in the step ("12.5 kg/h rounded to 0 decimals … = 13 kg/h", not "12.50 kg/h").
+ * reading recorded in the step ("12.5 kg/h; limit 10 to 15 kg/h", not "12.50 kg/h").
  */
 export function checkLimit(value: Dec, valueUnit: Unit | string, limit: Limit, written?: string): Check {
   const vu = typeof valueUnit === 'string' ? findUnit(valueUnit) : valueUnit;
@@ -120,8 +120,12 @@ export function checkLimit(value: Dec, valueUnit: Unit | string, limit: Limit, w
   // The rounding is written out only when it changed the value ("0.03333… min rounded to 0 decimals … = 0 min");
   // otherwise the value as checked, plainly ("0 nos; limit not more than 0 nos").
   const typed = written !== undefined && vu.symbol === lu.symbol ? written : undefined;
-  const rounding = v.eq(r) ? '' : `${typed ?? `${shownNumber(v, lu.symbol, { decimals: action.decimals + 2 })}${u}`} rounded to ${action.decimals} decimal${action.decimals === 1 ? '' : 's'} (as the limit is written) = `;
-  const head = `${rounding}${rText}${u}; limit ${describe(action, lu.symbol, ls, hs)}`;
+  const rounding = v.eq(r) ? '' : `${shownNumber(v, lu.symbol, { decimals: action.decimals + 2 })}${u} rounded to ${action.decimals} decimal${action.decimals === 1 ? '' : 's'} (as the limit is written) = `;
+  // Loop round 5 (D11, "12.5 kg/h rounded to 0 decimals … = 13 kg/h"): a reading typed in the step is shown as typed; the
+  // figure rounded to the limit's decimals is said only when it decides (as typed outside, rounded inside, or the reverse).
+  const shownValue = typed === undefined ? `${rounding}${rText}${u}`
+    : `${typed}${!v.eq(r) && inside(v, action, ls, hs) !== where ? ` (${rText}${u} as the limit is written)` : ''}`;
+  const head = `${shownValue}; limit ${describe(action, lu.symbol, ls, hs)}`;
   if (where !== 'ok') {
     return { pass: false, level: 'fail', rounded: `${rText}${u}`, ...(typed ? { recorded: typed } : {}), shown: `${head}: OUT OF LIMITS (${where === 'low' ? 'below the lower' : 'above the upper'} limit)` };
   }
