@@ -131,7 +131,7 @@ answering) or **ok**.
   out with that lot's certificate values), `dispensed` (the step is signed done), `read_at`, `data_as_of`, and (`0026`) `target_reason`: null when the target
   is set, else why not yet, in words for the booth (`shared/engine/dispense.ts` targetReason), and (`0029`, as every
   TrueBatch edition) `undone_at` and `undo_reason`: when the weighing step was last undone and the reason signed
-  ("Undo: weigh another lot", below); null when it never was; and `nominal_quantity` (0039, loop round 3, 1 Dec 2026): while the target is not known, the line's formula quantity for the batch before its lot's adjustment, in `unit`; MMS proposes a lot picked ahead only when it covers at least that. `role` is the
+  ("Undo: weigh another lot", below); null when it never was; and `nominal_quantity` (0040, after `dispensing_rooms` 0039; loop round 3, 1 Dec 2026): while the target is not known, the line's formula quantity for the batch before its lot's adjustment, in `unit`; MMS proposes a lot picked ahead only when it covers at least that. `role` is the
   agreed list: a starting material is published as `api`, a reagent, catalyst or processing aid as `excipient`, a
   solvent as `solvent`, a packing material as `packing` (ROLE_OF). Only the weigh step is dispensed in MMS: a liquid
   charged by flowmeter, level or weight (charge-liquid) is measured at the vessel. The target is kept in the
