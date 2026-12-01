@@ -169,14 +169,16 @@ export type InProcessFor = { batchNo: string; itemId: string; code: string; requ
  * (round 43), in any of `units` (each field checks its own fit). `taken`: results another round of the step picked
  * already (one result fills one round). Each result keeps the request it was sampled for.
  */
-export async function usableInProcess(app: FastifyInstance, want: InProcessFor, units: string[], taken: ReadonlySet<string> = new Set()): Promise<{ link: LinkState; results: QcResult[] }> {
+export async function usableInProcess(app: FastifyInstance, want: InProcessFor, units: string[], taken: ReadonlySet<string> = new Set()): Promise<{ link: LinkState; results: QcResult[]; approved: boolean }> {
   const c = await usableCoas(app, { kind: 'BATCH', ...want });
-  if (c.link !== 'ok' || !c.coas.length) return { link: c.link, results: [] };
+  if (c.link !== 'ok' || !c.coas.length) return { link: c.link, results: [], approved: false };
   const r = await app.links.lims.results(c.coas.map((x) => x.coaId));
-  if (r.state !== 'ok') return { link: r.state, results: [] };
+  if (r.state !== 'ok') return { link: r.state, results: [], approved: false };
   const requestOf = new Map(c.coas.map((x) => [x.coaId, x.requestId ?? null]));
-  return { link: 'ok', results: r.value.map((x) => ({ ...x, requestId: x.requestId ?? requestOf.get(x.coaId) ?? null }))
-    .filter((x) => requestOf.has(x.coaId) && !taken.has(x.resultId) && units.some((u) => sameUnit(x.unit, u))) };
+  const mine = r.value.map((x) => ({ ...x, requestId: x.requestId ?? requestOf.get(x.coaId) ?? null })).filter((x) => requestOf.has(x.coaId));
+  // Loop round 3 (found by Capsules, B6): `approved`: QC approved a report of this request (the screen then never says
+  // "not yet approved", even when none of its results fits a field).
+  return { link: 'ok', approved: mine.length > 0, results: mine.filter((x) => !taken.has(x.resultId) && units.some((u) => sameUnit(x.unit, u))) };
 }
 
 /**

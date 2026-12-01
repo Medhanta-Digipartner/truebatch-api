@@ -778,7 +778,7 @@ export function batchRoutes(app: FastifyInstance, sql: Sql) {
       const others = fields.map((f) => otherRounds(l.doc, l.events, k, l.batch.batchNo, f.name));
       const taken = new Set(others.flatMap((o) => [...o.taken]));
       const r = await usableInProcess(app, { batchNo: l.batch.batchNo, itemId: l.doc.header.productItemId, code: l.doc.header.productCode, request }, units, taken);
-      return { link: r.link, request, coas: [], results: r.results.map((x) => ({ resultId: x.resultId, coaNumber: x.coaNumber, testName: x.testName, reported: x.reported, unit: x.unit,
+      return { link: r.link, request, approved: r.approved, coas: [], results: r.results.map((x) => ({ resultId: x.resultId, coaNumber: x.coaNumber, testName: x.testName, reported: x.reported, unit: x.unit,
         individual: x.individual ?? null, figure: x.figure ?? null, requestId: x.requestId ?? null, ipcField: x.ipcField ?? null, ipcCode: x.ipcCode ?? null, shown: inProcessText(x, x.requestId ?? request, others[0]?.sampled(x.requestId ?? request)) })) };
     }
     const key = req.query.key ? parseKey(req.query.key) : null;

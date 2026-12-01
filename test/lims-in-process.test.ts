@@ -173,6 +173,16 @@ describe('a QC lab in-process test picked from LIMS', () => {
     expect((await act(b.id, '0.1.0.1', 'start')).statusCode).toBe(200);
   });
 
+  it('loop round 3 (found by Capsules, B6/B7): a unit encoded once is read; the read says when QC approved a report of the request', async () => {
+    const b = await issue();
+    await as('asha', 'POST', `/api/batches/${b.id}/steps/0.1.0.1/start`, {});
+    expect((await as('asha', 'GET', `/api/batches/${b.id}/lims?request=0.1.0.1&units=%25`)).json()).toMatchObject({ approved: false, results: [] });
+    await reported(b.batchNo, `${b.batchNo}/0.1.0.1`, '0.42', 'mg');
+    // Approved, but no result in %: not "sample not yet approved" on the screen.
+    expect((await as('asha', 'GET', `/api/batches/${b.id}/lims?request=0.1.0.1&units=%25`)).json()).toMatchObject({ approved: true, results: [] });
+    for (const q of ['%25', '%2525', '%E0%A4%A']) expect((await as('asha', 'GET', `/api/batches/${b.id}/lims?request=0.1.0.1&units=${q}`)).statusCode).toBe(200);
+  });
+
   it('TA-14 the step opens its lab request as it starts (lab_request_v1, open), with its test in the step\'s unit', async () => {
     expect(await requests(b.batchNo)).toEqual([{ request_id: `${b.batchNo}/0.1.0.1`, product_code: 'P', step_title: 'QC lab in-process test: Water by KF',
       tests: [{ code: 'lab-test.result', name: 'result', label: 'Result', unit: '%', individual: null }], status: 'open' }]);

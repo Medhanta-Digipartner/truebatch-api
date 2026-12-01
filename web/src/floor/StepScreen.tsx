@@ -109,7 +109,7 @@ export function StepScreen({ me, d, blocks, row, now, reload }: { me: Me; d: Bat
   // Tablets round 42: in-process QC fields pick from this step's own lab request (opened when the step started) or an
   // earlier round's (round 43); each field is offered the results that fit it and told why others do not.
   const ipUnits = [...new Set(block.fields.filter((f) => f.qc === 'in_process').map((f) => unitOf(f, st)).filter(Boolean))];
-  const ipResults = useLims(ipUnits.length ? `/api/batches/${d.batch.id}/lims?request=${encodeURIComponent(row.id)}&units=${ipUnits.map((u) => encodeURIComponent(encodeURIComponent(u))).join(',')}` : null, last);
+  const ipResults = useLims(ipUnits.length ? `/api/batches/${d.batch.id}/lims?request=${encodeURIComponent(row.id)}&units=${ipUnits.map((u) => encodeURIComponent(u)).join(',')}` : null, last);
   // Tablets round 45: a result that names its test's code (ipcCode, unique within the master) only to the field of that code.
   const codes = ipcCodes(doc, row.key.stage, row.key.step, block.fields);
   // Dispensing in MMS (owner, 29 Nov 2026): while MMS publishes its weighings for this line, the lot, the balance and the
@@ -130,7 +130,7 @@ export function StepScreen({ me, d, blocks, row, now, reload }: { me: Me; d: Bat
       const fit = inProcessFit(r, f, unitOf(f, st), block.fields, codes);
       if ('error' in fit) refused.push(fit.error); else offered.push(r);
     }
-    return { request: ipResults.request ?? labRequestId(d.batch.batchNo, row.id), offered, refused };
+    return { request: ipResults.request ?? labRequestId(d.batch.batchNo, row.id), offered, refused, approved: !!ipResults.approved };
   };
   const optionsFor = (f: BlockField) => (f.kind === 'lot' ? lots.map((l) => l.lotNumber) : lotField && f.name === `${lotField.name}.report` ? limsCoas?.coas.map((c) => c.coaNumber) ?? [] : []);
   // Only trained people sign (owner, 17 Nov 2026): the signer's training in the step's skill, read when the sign dialog opens.
