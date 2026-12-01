@@ -36,7 +36,7 @@ describe('the LIMS rules (shared/engine/lims.ts): only an approved CoA of this b
     ['of a stability sample', { purpose: 'stability' }, 'CoA COA26001 is of a stability sample: only the release CoA of batch TA260001 may be used.'],
     // Fix 30 Nov 2026 (port of the Tablets fix): a release sample tested on the in-process specification (coa_v1.spec_type), or of a lab request.
     ['on an in-process specification', { specType: 'In-process', specNumber: 'SPEC-IP-P' }, 'CoA COA26001 is on the in-process specification SPEC-IP-P v1: only a CoA on the release specification of batch TA260001 may be used. Ask QC to test the release sample on the release specification in QLIMS.'],
-    ['of a lab request', { requestId: 'TA260001/1.1.4.1' }, 'CoA COA26001 is on in-process request TA260001/1.1.4.1: only a CoA on the release specification of batch TA260001 may be used. Ask QC to test the release sample on the release specification in QLIMS.'],
+    ['of a lab request', { requestId: 'TA260001/1.1.4.1' }, 'CoA COA26001 is on in-process request of step 2.5: only a CoA on the release specification of batch TA260001 may be used. Ask QC to test the release sample on the release specification in QLIMS.'],
     ['of an in-process sample', { purpose: 'in_process', specType: 'In-process' }, 'CoA COA26001 is of an in-process sample: only the release CoA of batch TA260001 may be used.'],
   ] as [string, Partial<Coa>, string][])('TA-21 a CoA %s may not be used', (_, o, why) => {
     expect(coaRefusal(coa(o), batch)).toBe(why);

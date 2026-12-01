@@ -2,7 +2,7 @@
  * Recorded values and the results of the block's calculations. Every GMP number comes from the templates library:
  * this file only picks the inputs (fields, settings, earlier steps, formula lines) and calls the templates.
  */
-import { Dec, findUnit, roundedText, type Outcome, type Q, type ResultValue } from '../templates/index.js';
+import { Dec, decimalsOf, findUnit, roundedText, type Outcome, type Q, type ResultValue } from '../templates/index.js';
 import { findBlock, type Block, type BlockField } from '../blocks/index.js';
 import type { FormulaLine, Limit, MasterDoc, SettingValue, Step } from '../master/schema.js';
 import { callTemplate } from './templates.js';
@@ -198,12 +198,15 @@ const qText = (q: Q) => (typeof q === 'string' ? q : `${q.value} ${q.unit}`);
  * The key input as charged in this batch: the net weight of the step that weighed the starting material, or the output
  * of the stage yield of the intermediate's stage; until then, as planned.
  */
+/** A weighed result as its line ends ("… = 12.000 kg" gives 12.000 kg), else its value: the figure keeps the balance's decimals. */
+const asWritten = (r: Stored & { ok: true }): Q => ({ value: writtenEnd(r).written ?? r.value, unit: r.unit });
 function actualKey(doc: MasterDoc, events: readonly StepEvent[], here: StepKey, k: KeyInput, uses: number[]): { q: Q; actual: boolean; text: string } {
   for (const [si, s] of doc.stages.entries()) for (const [ti, t] of s.steps.entries()) {
     const c = () => latestValues(events, si, si === here.stage ? here.sub : 1, ti, uses);
     if (k.line && Object.values(t.settings).some((v) => typeof v === 'object' && 'formula' in v && v.formula === k.line!.key)) {
       const net = c().results.net;
-      if (net?.ok) return { q: { value: net.value, unit: net.unit }, actual: true, text: net.shown.split(' = ').at(-1)! };
+      // Loop round 3 (1 Dec 2026, "12 kg ÷ 260.3 g/mol" for a net of 12.000 kg): the key input as its net line wrote it.
+      if (net?.ok) return { q: asWritten(net), actual: true, text: net.shown.split(' = ').at(-1)! };
     }
     if (k.from === si && t.block.id === 'stage-yield') {
       const out = c().values.output;
@@ -351,13 +354,18 @@ export function evaluate(doc: MasterDoc, events: readonly StepEvent[], key: Step
     if (r.ok) asResults[c.name] = { ok: true, value: new Dec(r.value), unit: r.unit, ...writtenEnd(r) };
   }
   // Fix 30 Nov 2026: a target a weighing is checked around (C1 with a number of centreDecimals: the weigh block, which
-  // MMS dispenses) carries the figure it is weighed to, rounded as the check rounds it (series.ts roundedCentre): shown
-  // as the target and published to MMS (dispense.ts requirements). 'unit' (a liquid charged at the vessel) is display only.
+  // MMS dispenses) carries the figure it is shown as (toWeigh), as the check shows it. Loop round 3: the check and MMS
+  // read the full value (dispense.ts fullTarget); toWeigh is display only. 'unit' (a liquid charged at the vessel) too.
   for (const c of block.calcs) {
     const around = c.template === 'C1' ? (c.args as { around?: { centre?: unknown; centreDecimals?: number | 'unit' } }).around : undefined;
     const name = typeof around?.centre === 'string' && around.centre.startsWith('$') ? around.centre.slice(1) : undefined;
     const r = name ? results[name] : undefined;
-    if (typeof around?.centreDecimals === 'number' && r?.ok) results[name!] = { ...r, toWeigh: roundedText(new Dec(r.value), '', around.centreDecimals) };
+    // Loop round 3: once weighed, to the decimals the weight was written with when finer (series.ts C1 does the same).
+    const valueOf = (c.args as { value?: unknown }).value;
+    const weighed = typeof valueOf === 'string' && valueOf.startsWith('$') ? results[valueOf.slice(1)] : undefined;
+    const w = weighed?.ok ? writtenEnd(weighed).written : undefined;
+    const dp = typeof around?.centreDecimals === 'number' ? Math.max(around.centreDecimals, w ? Math.min(decimalsOf(w), 6) : 0) : 0;
+    if (typeof around?.centreDecimals === 'number' && r?.ok) results[name!] = { ...r, toWeigh: roundedText(new Dec(r.value), '', dp) };
   }
   return results;
 }

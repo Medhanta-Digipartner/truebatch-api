@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { c2Count, c3AllIndividual, c4Observation, t7Statistics } from '../../shared/templates/series.js';
 import { ok, refused } from './helpers.js';
+import { Dec } from '../../shared/templates/core.js';
 
 // 20 imatinib cores (750 mg target). Hand check (Python decimal): sum 15003.0, mean 750.150 mg,
 // SD 1.56121 mg, RSD 0.2081 %, min 747.5, max 753.0; largest deviation from the mean +0.380 % / −0.353 %.
@@ -156,7 +157,16 @@ describe('fix 1128: a centre or target taken from a result is shown rounded as t
   it('C1 around with centreDecimals: "from 2.234 kg", a small value keeps 4 significant figures, unit decimals for L', async () => {
     const { c1WithinLimits } = await import('../../shared/templates/series.js');
     const at = (centre: string, value: string, centreDecimals: number | 'unit' = 3) => ok(c1WithinLimits({ value, around: { centre, name: 'target', centreDecimals, plusMinusPercent: '0.5' } })).shown;
-    expect(at('2.2339180241 kg', '2.2340 kg')).toContain('from 2.234 kg (target)');
+    expect(at('2.2339180241 kg', '2.234 kg')).toContain('from 2.234 kg (target)');
+    // Loop round 3 (TI260030: "0.10142 kg (target 0.1014 kg)"): a weight written finer shows the target as finely, and
+    // the check reads the target as worked out (101.4147… g), not rounded to 4 significant figures.
+    expect(at('2.2339180241 kg', '2.2340 kg')).toContain('from 2.2339 kg (target)');
+    const net = { ok: true, value: new Dec('0.10142'), unit: 'kg', written: '0.10142' } as const;
+    expect(ok(c1WithinLimits({ value: net, around: { centre: '0.1014147355 kg', name: 'target', centreDecimals: 3, plusMinusPercent: '0.5' } })).shown)
+      .toContain('0.10142 kg is 0.0 % from 0.10141 kg (target)');
+    const edge = ok(c1WithinLimits({ value: '0.10196 kg', around: { centre: '0.1014147355 kg', name: 'target', centreDecimals: 3, plusMinusPercent: '0.5' } }));
+    // 0.10196 ÷ 0.1014147… is +0.54 %, +0.5 % at the limit's decimals: within (against a rounded 0.1014 kg, +0.6 %: out).
+    expect(edge.check!.pass).toBe(true);
     expect(at('0.0586234 kg', '0.05860 kg')).toContain('from 0.05862 kg (target)');
     expect(at('11.0453 L', '11.05 L', 'unit')).toContain('from 11.05 L (target)');
     expect(at('2.2339180241 kg', '2.2340 kg')).not.toContain('…');

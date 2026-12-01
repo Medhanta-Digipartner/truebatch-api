@@ -40,8 +40,8 @@ describe('the in-process rules (shared/engine/lims.ts)', () => {
   it('TA-14 an approved in-process report of this request (or an earlier round) may be used; others are refused with the reason', () => {
     expect(coaRefusal(coa(), want(1))).toBeNull();
     expect(coaRefusal(coa(), want(3))).toBeNull();
-    expect(coaRefusal(coa({ requestId: 'TA260001/2.1.3.4' }), want(3))).toBe('In-process report IPR26001 is for request TA260001/2.1.3.4, not request TA260001/2.1.3.3 (this step) or an earlier round of it.');
-    expect(coaRefusal(coa({ purpose: 'release', coaNumber: 'COA26001' }), want(1))).toBe('CoA COA26001 is of a release sample: only an in-process report of request TA260001/2.1.3.1 (this step) may be used.');
+    expect(coaRefusal(coa({ requestId: 'TA260001/2.1.3.4' }), want(3))).toBe('In-process report IPR26001 is for request of step 3.4 · round 4, not request of step 3.4 · round 3 (this step) or an earlier round of it.');
+    expect(coaRefusal(coa({ purpose: 'release', coaNumber: 'COA26001' }), want(1))).toBe('CoA COA26001 is of a release sample: only an in-process report of request of step 3.4 (this step) may be used.');
     expect(coaRefusal(coa({ decision: 'REJECTED', coaNumber: null }), want(1))).toMatch(/not approved in QLIMS/);
     expect(coaRefusal(coa({ lotNumber: 'TA260002' }), want(1))).toBe('CoA IPR26001 is for batch TA260002, not batch TA260001.');
     // An in-process report is never a batch's release CoA.
@@ -61,8 +61,8 @@ describe('the in-process rules (shared/engine/lims.ts)', () => {
 
   it('the record says which round\'s sample was used and when its request opened', () => {
     expect(inProcessText(result(), 'TA260001/2.1.3.1', { round: 1, at: '2026-11-19T05:10:00.000Z' }))
-      .toBe('QLIMS in-process report IPR26001: Water by KF (request TA260001/2.1.3.1, sampled in round 1 at 2026-11-19T05:10:00.000Z), 0.42 % as reported (limit NMT 0.5), analysis LA26001');
-    expect(inProcessText(result(), 'TA260001/2.1.3.1', { at: '2026-11-19T05:10:00.000Z' })).toContain('(request TA260001/2.1.3.1, requested 2026-11-19T05:10:00.000Z)');
+      .toBe('QLIMS in-process report IPR26001: Water by KF (request of step 3.4, sampled in round 1 at 2026-11-19T05:10:00.000Z), 0.42 % as reported (limit NMT 0.5), analysis LA26001');
+    expect(inProcessText(result(), 'TA260001/2.1.3.1', { at: '2026-11-19T05:10:00.000Z' })).toContain('(request of step 3.4, requested 2026-11-19T05:10:00.000Z)');
   });
 
   it('only a single number is an in-process result; the reaction\'s IPC result and the QC lab test are marked', () => {
@@ -179,7 +179,7 @@ describe('a QC lab in-process test picked from LIMS', () => {
   });
 
   it('TA-14 while LIMS answers the result is picked (its reported figure, kept with the report and request); typing is refused', async () => {
-    expect(await problems(record(b.id, '0.1.0.1', { result: '0.40' }))).toEqual([`Result comes from QLIMS: pick the result of in-process request ${b.batchNo}/0.1.0.1 once QC has approved it there.`]);
+    expect(await problems(record(b.id, '0.1.0.1', { result: '0.40' }))).toEqual([`Result comes from QLIMS: pick the result of in-process request of step 1.1 once QC has approved it there.`]);
     const wrong = await reported(b.batchNo, `${b.batchNo}/0.1.0.1`, '0.30', 'ppm');
     const release = await reported(b.batchNo, `${b.batchNo}/0.1.0.1`, '0.30', '%', { purpose: 'release' });
     const good = await reported(b.batchNo, `${b.batchNo}/0.1.0.1`, '0.42');
@@ -190,7 +190,7 @@ describe('a QC lab in-process test picked from LIMS', () => {
     const s = await stepOf(b.id, '0.1.0.1');
     expect(s.values.result).toEqual({ value: '0.42', unit: '%' });
     expect(s.source.result).toMatchObject({ from: 'lims', request: `${b.batchNo}/0.1.0.1`, ref: r!.resultId,
-      shown: expect.stringMatching(new RegExp(`^QLIMS in-process report ${good}: Water by KF \\(request ${b.batchNo}/0\\.1\\.0\\.1, requested .+\\), 0\\.42 % as reported`)) });
+      shown: expect.stringMatching(new RegExp(`^QLIMS in-process report ${good}: Water by KF \\(request of step 1\\.1, requested .+\\), 0\\.42 % as reported`)) });
     expect(await requests(b.batchNo)).toMatchObject([{ status: 'done' }]);
   });
 
@@ -230,7 +230,7 @@ describe('round 43: a step with rounds takes an earlier round\'s sample; each re
     expect((await record(b.id, '0.1.0.2', { result: { lims: p.results[0]!.resultId } })).statusCode).toBe(200);
     const s = await stepOf(b.id, '0.1.0.2');
     expect(s.values.result).toEqual({ value: '0.80', unit: '%' });
-    expect(s.source.result!.shown).toMatch(new RegExp(`\\(request ${b.batchNo}/0\\.1\\.0\\.1, sampled in round 1 at .+\\), 0\\.80 %`));
+    expect(s.source.result!.shown).toMatch(new RegExp(`\\(request of step 1\\.1, sampled in round 1 at .+\\), 0\\.80 %`));
     expect(await requests(b.batchNo)).toMatchObject([{ request_id: `${b.batchNo}/0.1.0.1`, status: 'done' }, { request_id: `${b.batchNo}/0.1.0.2`, status: 'open' }]);
   });
 
@@ -240,7 +240,7 @@ describe('round 43: a step with rounds takes an earlier round\'s sample; each re
     expect((await act(b.id, '0.1.0.3', 'start')).statusCode).toBe(200);
     const used = (await stepOf(b.id, '0.1.0.2')).source.result!.ref!;
     expect((await picks(b.id, '0.1.0.3')).results).toEqual([]);
-    expect(await problems(record(b.id, '0.1.0.3', { result: { lims: used } }))).toEqual([`Result: in-process report ${first} (request ${b.batchNo}/0.1.0.1) was used in another round of this step: one result fills one round.`]);
+    expect(await problems(record(b.id, '0.1.0.3', { result: { lims: used } }))).toEqual([`Result: in-process report ${first} (request of step 1.1) was used in another round of this step: one result fills one round.`]);
     await reported(b.batchNo, `${b.batchNo}/0.1.0.4`, '0.20');
     expect((await picks(b.id, '0.1.0.3')).results).toEqual([]);
   });

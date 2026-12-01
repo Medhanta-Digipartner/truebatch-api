@@ -314,6 +314,8 @@ describe('calculations come from the templates library', () => {
     const target = evaluate(doc, events, amine, assay).target as { value: string; shown: string };
     expect(Number(target.value).toFixed(3)).toBe('66.825');
     expect(target.shown).toMatch(/\(on the actual Examplol acid 81\.000 kg\)/);
+    // Loop round 3 (TA260011 "12 kg ÷ 260.3 g/mol" for a net of 12.000 kg): the key input as its net line wrote it.
+    expect(target.shown).toMatch(/^81\.000 kg ÷ 200\.0 g\/mol = 405\.000 mol/);
   });
 
   it('T28 the molar theoretical yield of a stage, on its starting material; quantities per kg and equivalents of the next stage on its intermediate', () => {
