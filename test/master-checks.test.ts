@@ -116,6 +116,14 @@ describe('master checks', () => {
     expect(errors((d) => { delete d.formula[5]!.density; })).toContain('error TA-13 formula[5].density: Hydrochloric acid 35 % is charged by equivalents as a volume: give its density (kg/L)');
     expect(errors((d) => { d.formula[1]!.role = 'starting material'; })).toEqual(['error TA-01 stages[1]: Stage Step 1: condensation has 2 starting materials: one is the key input of the stage; the others are reagents',
       'error TA-01 formula[1]: The starting material Exampline is the key input of its stage: give its quantity in kg']);
+    // Loop round 8 (R8-1): lots of one material blended, a starting material line per lot, are together the key input.
+    expect(after((d) => {
+      d.formula.splice(1, 0, { ...d.formula[0]!, key: 'ksm2', quantity: '40.0' }); d.formula[0]!.quantity = '40.0';
+      const steps = d.stages[1]!.steps;
+      steps.splice(1, 0, { ...steps[0]!, key: 'weigh-ksm2', settings: { ...steps[0]!.settings, target: { formula: 'ksm2', adjusted: true } } });
+    })).toEqual([]);
+    expect(errors((d) => { d.formula.splice(1, 0, { ...d.formula[0]!, key: 'ksm2', materialItemId: 'mat-other', code: 'MAT-009', name: 'Other acid' }); }))
+      .toContain('error TA-01 stages[1]: Stage Step 1: condensation has 2 starting materials: one is the key input of the stage; the others are reagents');
     // A quantity per kg in a stage with no key input (the base solution uses no intermediate and has no starting material).
     expect(after((d) => { d.formula[3]!.unit = 'L/kg'; })).toEqual([expect.stringMatching(/^error TA-13 formula\[3\]: Purified water is charged per kg or by equivalents of the key input, but its stage has no key input/)]);
     // The intermediate a later stage works on needs its molecular weight for equivalents.

@@ -177,14 +177,31 @@ function refValue(doc: MasterDoc, events: readonly StepEvent[], here: StepKey, r
 /** A header value: the API expected per batch. */
 export const headerValue = (doc: MasterDoc, _h: 'batchSize'): string => `${doc.header.batchSize} kg`;
 
+const qText = (q: Q) => (typeof q === 'string' ? q : `${q.value} ${q.unit}`);
+/** Several quantities in kg as one: the T2 total, its figure as written ("10.000 kg + 10.000 kg = 20.000 kg"); one is itself. */
+function totalKg(qs: Q[]): { q: Q; text: string } | undefined {
+  if (qs.length === 1) return { q: qs[0]!, text: qText(qs[0]!) };
+  const r = callTemplate('T2', { values: qs, unit: 'kg' });
+  if (!r.ok) return undefined;
+  const end = r.shown.split(' = ').at(-1)!.split(/\s+/)[0]!;
+  return { q: { value: end.includes('…') ? r.value.toString() : end, unit: 'kg' }, text: r.shown };
+}
+
 /**
  * The key input of a stage (T28, plan 3c.2): its starting material line (a quantity in kg), or else the intermediate of
  * the earlier stage it uses (its expected kg). Equivalents and quantities per kg are worked out on it.
+ * Loop round 8 (R8-1, 2 Dec 2026): a blend of several lots of one material has a starting material line per lot (one
+ * weighing step takes one lot); the lines of that material together are the key input, on their total.
  */
-export interface KeyInput { name: string; planned: string; mw?: string; line?: FormulaLine; from?: number }
+export interface KeyInput { name: string; planned: string; mw?: string; lines?: FormulaLine[]; from?: number }
 export function keyInput(doc: MasterDoc, stageKey: string): KeyInput | undefined {
-  const sm = doc.formula.find((l) => l.stage === stageKey && l.role === 'starting material');
-  if (sm) return sm.quantity && sm.unit === 'kg' ? { name: sm.name, planned: `${sm.quantity} kg`, mw: sm.mw, line: sm } : undefined;
+  const all = doc.formula.filter((l) => l.stage === stageKey && l.role === 'starting material');
+  const sm = all.filter((l) => l.materialItemId === all[0]?.materialItemId);
+  if (sm.length) {
+    if (!sm.every((l) => l.quantity && l.unit === 'kg')) return undefined;
+    const planned = totalKg(sm.map((l) => `${l.quantity} kg`));
+    return planned && { name: sm[0]!.name, planned: qText(planned.q), mw: sm[0]!.mw, lines: sm };
+  }
   for (const u of doc.stages.find((s) => s.key === stageKey)?.uses ?? []) {
     const from = doc.stages.findIndex((s) => s.key === u && s.kind === 'normal' && s.produces);
     const p = doc.stages[from]?.produces;
@@ -193,7 +210,6 @@ export function keyInput(doc: MasterDoc, stageKey: string): KeyInput | undefined
   return undefined;
 }
 
-const qText = (q: Q) => (typeof q === 'string' ? q : `${q.value} ${q.unit}`);
 /**
  * The key input as charged in this batch: the net weight of the step that weighed the starting material, or the output
  * of the stage yield of the intermediate's stage; until then, as planned.
@@ -201,12 +217,20 @@ const qText = (q: Q) => (typeof q === 'string' ? q : `${q.value} ${q.unit}`);
 /** A weighed result as its line ends ("… = 12.000 kg" gives 12.000 kg), else its value: the figure keeps the balance's decimals. */
 const asWritten = (r: Stored & { ok: true }): Q => ({ value: writtenEnd(r).written ?? r.value, unit: r.unit });
 function actualKey(doc: MasterDoc, events: readonly StepEvent[], here: StepKey, k: KeyInput, uses: number[]): { q: Q; actual: boolean; text: string } {
+  // The net of each starting material line, from the first step that weighed it; actual once every line is weighed.
+  const nets = new Map<string, { q: Q; text: string }>();
   for (const [si, s] of doc.stages.entries()) for (const [ti, t] of s.steps.entries()) {
     const c = () => latestValues(events, si, si === here.stage ? here.sub : 1, ti, uses);
-    if (k.line && Object.values(t.settings).some((v) => typeof v === 'object' && 'formula' in v && v.formula === k.line!.key)) {
+    const line = k.lines?.find((l) => !nets.has(l.key) && Object.values(t.settings).some((v) => typeof v === 'object' && 'formula' in v && v.formula === l.key));
+    if (line) {
       const net = c().results.net;
       // Loop round 3 (1 Dec 2026, "12 kg ÷ 260.3 g/mol" for a net of 12.000 kg): the key input as its net line wrote it.
-      if (net?.ok) return { q: asWritten(net), actual: true, text: net.shown.split(' = ').at(-1)! };
+      if (net?.ok) nets.set(line.key, { q: asWritten(net), text: net.shown.split(' = ').at(-1)! });
+      if (nets.size === k.lines!.length) {
+        const all = k.lines!.map((l) => nets.get(l.key)!);
+        const sum = totalKg(all.map((n) => n.q));
+        if (sum) return { q: sum.q, actual: true, text: all.length === 1 ? all[0]!.text : sum.text };
+      }
     }
     if (k.from === si && t.block.id === 'stage-yield') {
       const out = c().values.output;

@@ -195,8 +195,9 @@ function formulaChecks(doc: MasterDoc, out: Problem[], error: (path: string, mes
   twice(doc.formula.map((l) => l.key), 'formula');
   if (!doc.formula.length) error('formula', 'The formula has no materials', 'TA-01');
   doc.stages.forEach((s, si) => {
+    // Several lines of one material (lots of it blended, one weighing step per lot) are together the key input.
     const sm = doc.formula.filter((l) => l.stage === s.key && l.role === 'starting material');
-    if (sm.length > 1) error(`stages[${si}]`, `Stage ${s.name} has ${sm.length} starting materials: one is the key input of the stage; the others are reagents`, 'TA-01');
+    if (new Set(sm.map((l) => l.materialItemId)).size > 1) error(`stages[${si}]`, `Stage ${s.name} has ${sm.length} starting materials: one is the key input of the stage; the others are reagents`, 'TA-01');
   });
   doc.formula.forEach((l, i) => {
     const p = `formula[${i}]`;

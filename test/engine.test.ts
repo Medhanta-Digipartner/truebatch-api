@@ -330,6 +330,35 @@ describe('calculations come from the templates library', () => {
   });
 });
 
+describe('loop round 8 (R8-1): lots of one starting material blended, a line per lot', () => {
+  // The fixture's 80.0 kg of Examplol acid as two lots of 40.0 kg: two starting material lines of one material, each
+  // weighed by its own step; together they are the key input of the stage.
+  const doc = api();
+  const ksm = doc.formula[0]!;
+  doc.formula.splice(0, 1, { ...ksm, quantity: '40.0' }, { ...ksm, key: 'ksm2', quantity: '40.0' });
+  const steps = doc.stages[1]!.steps;
+  steps.splice(1, 0, { ...steps[0]!, key: 'weigh-ksm2', settings: { ...steps[0]!.settings, target: { formula: 'ksm2', adjusted: true } } });
+  const amine = { stage: 1, sub: 1, step: 2, round: 1 };
+  const assay = { assay: { value: '100.0', unit: '%' } };
+  const weighed = { ...assay, lod: { value: '0.0', unit: '%' }, gross: { value: '41.500', unit: 'kg' }, tare: { value: '1.000', unit: 'kg' } };
+  const net = (step: number) => ev('value', `1.1.${step}.1`, { payload: { values: weighed, results: evaluate(doc, [], { stage: 1, sub: 1, step, round: 1 }, weighed) } });
+
+  it('equivalents are worked out on the lines together: planned, still planned with one lot weighed, then on both nets', () => {
+    expect(evaluate(doc, [], amine, assay).target).toMatchObject({ ok: true, shown: expect.stringMatching(/^80\.0 kg ÷ 200\.0 g\/mol = 400\.000 mol .* = 66\.000 kg \(on the planned Examplol acid 80\.0 kg\)/) });
+    expect(evaluate(doc, [net(0)], amine, assay).target).toMatchObject({ ok: true, shown: expect.stringMatching(/\(on the planned Examplol acid 80\.0 kg\)/) });
+    // 81.000 kg ÷ 200.0 = 405 mol × 1.10 × 150.0 = 66.825 kg
+    const target = evaluate(doc, [net(0), net(1)], amine, assay).target as { value: string; shown: string };
+    expect(Number(target.value).toFixed(3)).toBe('66.825');
+    expect(target.shown).toMatch(/^81\.000 kg ÷ 200\.0 g\/mol = 405\.000 mol/);
+    expect(target.shown).toMatch(/\(on the actual Examplol acid 40\.500 kg \+ 40\.500 kg = 81\.000 kg\)/);
+  });
+
+  it('the molar theoretical yield of the stage is on the lines together', () => {
+    expect(evaluate(doc, [], { stage: 1, sub: 1, step: 7, round: 1 }, {}).theoretical).toMatchObject({ ok: true, value: '132' });
+    expect(evaluate(doc, [net(0), net(1)], { stage: 1, sub: 1, step: 7, round: 1 }, {}).theoretical).toMatchObject({ ok: true, shown: expect.stringMatching(/^81\.000 kg ÷ 200\.0 g\/mol = 405\.000 mol/) });
+  });
+});
+
 describe('corrections reach the steps that used the value', () => {
   const doc = api();
   const assay = { assay: { value: '100.0', unit: '%' } };

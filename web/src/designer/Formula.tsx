@@ -44,7 +44,7 @@ export function FormulaTable({ doc, onChange, md, masters, selected, onSelect, p
   return (
     <>
       <div className="card">
-        <div className="d-section-head"><h2>Formula</h2><span className="muted small">Each material in the stage that charges it. Equivalents and quantities per kg are worked out on the stage's key input: its starting material, or the intermediate it uses.</span></div>
+        <div className="d-section-head"><h2>Formula</h2><span className="muted small">Each material in the stage that charges it. Equivalents and quantities per kg are worked out on the stage's key input: its starting material (several lines of one material, one per lot, count together), or the intermediate it uses.</span></div>
         <div className="table-wrap">
           <table className="plain-table formula-table">
             <thead><tr><th>Material</th><th>Stage</th><th>Role</th><th>Quantity</th><th>MW (g/mol)</th><th>Density (kg/L)</th><th>Batch quantity</th><th>Adjustment</th><th /></tr></thead>
