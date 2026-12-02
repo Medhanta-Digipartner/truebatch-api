@@ -8,6 +8,7 @@ import { formulaText } from '../../../shared/engine/values.js';
 import { stepTitle } from '../../../shared/engine/batch.js';
 import { neededText } from '../../../shared/engine/training.js';
 import { grouped, placeLabel } from './model.js';
+import { stageWords } from '../../../shared/master/refs.js';
 import { limitText, sentence, sentenceText, settingText, slotsOf } from './sentences.js';
 
 export interface Line { key: string; text: string }
@@ -33,7 +34,7 @@ const holdText = (h: number | undefined) => (h === undefined ? '(not set)' : `${
 
 function stageText(doc: MasterDoc, s: Stage): string {
   const kind = s.kind === 'preparation' ? 'A preparation' : s.kind === 'sub-batch' ? `Done in ${s.count ?? '?'} sub-batches` : 'A stage';
-  const uses = s.uses.map((k) => doc.stages.find((x) => x.key === k)).map((x, n) => (x ? `${x.produces?.name ?? x.name} from ${x.name}` : `a stage no longer in this master (${s.uses[n]})`));
+  const uses = s.uses.map((k) => doc.stages.find((x) => x.key === k)).map((x, n) => (x ? `${x.produces?.name ?? x.name} from ${x.name}` : `${s.uses[n]} (removed)`));
   return [`${kind}, the responsibility of the ${s.role || '(role not set)'}.`,
     `Machine types: ${s.machineTypes.join(', ') || 'any'}. Rooms: ${s.roomTypes.join(', ') || 'any'}.`,
     uses.length ? `Uses ${uses.join(' and ')}.` : '',
@@ -73,7 +74,7 @@ export function stepText(doc: MasterDoc, t: Step, j: number, units?: Units): str
     t.critical ? 'Critical step.' : '', t.minMinutes ? `Takes at least ${t.minMinutes} minutes.` : '', flow, every,
     t.everyMinutesLater ? `After ${t.everyMinutesLater.afterMinutes} minutes, a round every ${t.everyMinutesLater.everyMinutes} minutes.` : '',
     t.onlyIf ? `Done only when the batch size is ${limitText(t.onlyIf.limit)}; otherwise left out.` : '',
-    t.orderAfter ? `Order-critical: after step ${after < 0 ? '(no longer in this stage)' : `${after + 1}. ${stepTitle(doc, steps[after]!)}`}.` : ''].filter(Boolean).join(' ');
+    t.orderAfter ? `Order-critical: after step ${after < 0 ? `${t.orderAfter} (removed)` : `${after + 1}. ${stepTitle(doc, steps[after]!)}`}.` : ''].filter(Boolean).join(' ');
 }
 
 /**
@@ -91,7 +92,7 @@ export function describeMaster(doc: MasterDoc, units?: Units, { items = false } 
       ...(h.dispensingRooms?.length ? [{ key: 'dispensing', text: `Weighed in the dispensing rooms ${h.dispensingRooms.join(', ')}.` }] : []),
     ] },
     { key: 'formula', title: 'Formula', lines: doc.formula.map((l) => ({ key: l.key,
-      text: `${l.name} (${l.code}), ${l.role} in ${doc.stages.find((s) => s.key === l.stage)?.name ?? l.stage}: ${formulaText(l)}${l.mw ? `; MW ${l.mw} g/mol` : ''}${l.density ? `; density ${l.density} kg/L` : ''}${l.recovered ? `; may be charged recovered: ${l.recovered.name} (${l.recovered.code})` : ''}${l.carriesRetest ? '; a finished API lot: its retest date carries to the batch' : ''}${adjustText(l)}.` })) },
+      text: `${l.name} (${l.code}), ${l.role} in ${stageWords(doc, l.stage)}: ${formulaText(l)}${l.mw ? `; MW ${l.mw} g/mol` : ''}${l.density ? `; density ${l.density} kg/L` : ''}${l.recovered ? `; may be charged recovered: ${l.recovered.name} (${l.recovered.code})` : ''}${l.carriesRetest ? '; a finished API lot: its retest date carries to the batch' : ''}${adjustText(l)}.` })) },
   ];
   return [
     ...top,

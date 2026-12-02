@@ -11,6 +11,7 @@ import { materialLines, type Answer, type Limit, type MasterDoc, type SettingVal
 import { lineKind, lineUnit, UNIT_STEPS, neededKind, unitKindProblem, what as kindWords } from './kinds.js';
 import { isBalance } from '../engine/picks.js';
 import { ipcCodes } from '../engine/lims.js';
+import { lineWords, refWords, removedWords, stageWords, stepWords } from './refs.js';
 
 /** A warning the author answers: one of the options, with a reason when `needsReason`. */
 export interface Question { key: string; options: string[]; needsReason: boolean; answer?: Answer }
@@ -65,7 +66,8 @@ export function masterChecks(doc: MasterDoc): Problem[] {
     if (placed && !s.roomTypes.length) error(`${path}.roomTypes`, `Stage ${s.name}: choose the rooms this stage may run in (an area or a room of master data, in the stage settings)`, 'TA-11');
     for (const u of s.uses) {
       const pi = doc.stages.findIndex((x) => x.key === u);
-      if (pi < 0 || pi >= si) error(`${path}.uses`, `${u} is not an earlier stage`);
+      if (pi < 0) error(`${path}.uses`, `${removedWords(u)} is no longer a stage: untick it under "Uses the intermediate of"`);
+      else if (pi >= si) error(`${path}.uses`, `${stageWords(doc, u)} is not an earlier stage`);
       else if (!doc.stages[pi]!.produces) error(`${path}.uses`, `Stage ${doc.stages[pi]!.name} produces no intermediate`);
     }
     s.steps.forEach((st, ti) => {
@@ -210,7 +212,7 @@ function formulaChecks(doc: MasterDoc, out: Problem[], error: (path: string, mes
   doc.formula.forEach((l, i) => {
     const p = `formula[${i}]`;
     const before = out.length;
-    if (!doc.stages.some((s) => s.key === l.stage)) return void error(`${p}.stage`, `${l.name} is charged in no stage of this master`, 'TA-01');
+    if (!doc.stages.some((s) => s.key === l.stage)) return void error(`${p}.stage`, `${l.name} is charged in ${l.stage ? `${stageWords(doc, l.stage)}, no longer a stage of this master: pick its stage` : 'no stage of this master'}`, 'TA-01');
     if ((l.eq === undefined) === (l.quantity === undefined)) return void error(p, `${l.name}: give its quantity or its equivalents (one of them)`, 'TA-01');
     if (l.quantity !== undefined && !l.unit) return void error(`${p}.unit`, `${l.name}: give the unit of its quantity`, 'TA-01');
     if (l.role === 'starting material' && !(l.quantity && l.unit === 'kg')) error(p, `The starting material ${l.name} is the key input of its stage: give its quantity in kg`, 'TA-01');
@@ -242,9 +244,10 @@ const WET = /\b(wet|cake|damp|solvent-wet)\b/i;
 const SIZE = /\b(d\s?\(?0?\.?[159]0?\)?|d10|d50|d90|dv\d+|particle size|surface area|polymorph|crystal form)\b/i;
 
 function calculationChecks(doc: MasterDoc, out: Problem[]): void {
-  const ask = (path: string, key: string, message: string, options: string[], needsReason = false) => {
+  // `was`: the warning's earlier wording (an answer given to it still counts, fix S5).
+  const ask = (path: string, key: string, message: string, options: string[], needsReason = false, was?: string) => {
     const a = doc.answers?.[key];
-    const ok = a && (a.about === message || a.about === plainWords(message)) && options.includes(a.choice) && (!needsReason || a.reason.trim() !== '');
+    const ok = a && [message, was].some((m) => m !== undefined && (a.about === m || a.about === plainWords(m))) && options.includes(a.choice) && (!needsReason || a.reason.trim() !== '');
     out.push({ level: 'warning', path, message, question: { key, options, needsReason, ...(ok ? { answer: a } : {}) } });
     return ok ? a.choice : undefined;
   };
@@ -275,11 +278,14 @@ function calculationChecks(doc: MasterDoc, out: Problem[]): void {
     const words = Object.values(t.settings).filter((v): v is string => typeof v === 'string').join(' ') + ` ${t.instruction ?? ''}`;
     const oneSide = limits.find(([, l]) => (l.low === undefined) !== (l.high === undefined));
     if (oneSide && SIZE.test(words)) {
-      ask(`${p}.settings.${oneSide[0]}`, `two-sided/${s.key}/${t.key}`, `Step ${t.key} tests particle size, surface area or crystal form with only ${oneSide[1].low === undefined ? 'an upper' : 'a lower'} limit: both sides can change how the API behaves in the medicine made from it (F0490: Cmax 67.5-130 % with the API's surface area). Confirm that one side is enough, with the reason, or add the other limit.`, ['one side is enough'], true);
+      const twoSided = (who: string) => `${who} tests particle size, surface area or crystal form with only ${oneSide[1].low === undefined ? 'an upper' : 'a lower'} limit: both sides can change how the API behaves in the medicine made from it (F0490: Cmax 67.5-130 % with the API's surface area). Confirm that one side is enough, with the reason, or add the other limit.`;
+      // Fix S5 (D5): the step by its title, not its key; an answer to the earlier wording still counts.
+      ask(`${p}.settings.${oneSide[0]}`, `two-sided/${s.key}/${t.key}`, twoSided(`Step ${stepWords(doc, s, t.key)}`), ['one side is enough'], true, twoSided(`Step ${t.key}`));
     }
     // An order-critical step stays after the step it must follow (F0318: 37 % of the drug converted in the wrong order).
     if (t.orderAfter && !s.steps.slice(0, ti).some((x) => x.key === t.orderAfter)) {
-      ask(p, `order/${s.key}/${t.key}`, `Step ${t.key} is order-critical: it must come after step ${t.orderAfter} in ${s.name}, and it no longer does. Put it back, or confirm the new order with the reason.`, ['new order confirmed'], true);
+      const order = (who: string, after: string) => `${who} is order-critical: it must come after step ${after} in ${s.name}, and it no longer does. Put it back, or confirm the new order with the reason.`;
+      ask(p, `order/${s.key}/${t.key}`, order(`Step ${stepWords(doc, s, t.key)}`, stepWords(doc, s, t.orderAfter)), ['new order confirmed'], true, order(`Step ${t.key}`, t.orderAfter));
     }
   }));
 }
@@ -290,7 +296,7 @@ function settingProblem(doc: MasterDoc, si: number, ti: number, block: Block, bs
   // A tolerance (notBatch, Tablets round 31) is typed: a formula line's batch quantity of some kilograms as the largest
   // change between rounds of drying would let every round pass as "no further change".
   if (bs.notBatch === 'tolerance' && typeof v === 'object' && !('unit' in v)) {
-    const what = 'formula' in v ? `the batch quantity of ${doc.formula.find((l) => l.key === v.formula)?.name ?? v.formula}` : 'header' in v ? 'the batch size' : 'ref' in v ? `${v.ref} (an earlier step)` : 'the molar theoretical yield';
+    const what = 'formula' in v ? `the batch quantity of ${lineWords(doc, v.formula)}` : 'header' in v ? 'the batch size' : 'ref' in v ? `${refWords(doc, v.ref)} (an earlier step)` : 'the molar theoretical yield';
     return `${bs.label} is a tolerance: type it (${what} is not a tolerance)`;
   }
   if (typeof v === 'string') {
@@ -309,7 +315,10 @@ function settingProblem(doc: MasterDoc, si: number, ti: number, block: Block, bs
   if ('formula' in v) {
     if (kind !== 'material' && kind !== 'quantity') return `A formula line is given where a ${kind} is wanted`;
     const line = materialLines(doc).find((l) => l.key === v.formula);
-    if (!line) return `No formula line ${v.formula}`;
+    if (!line) {
+      return kind === 'material' ? `${lineWords(doc, v.formula)} is no longer in the formula: pick another material, or remove this step`
+        : `${bs.label}: ${lineWords(doc, v.formula)} is no longer in the formula: pick another quantity`;
+    }
     // A formula line gives its batch quantity in its own unit (kg, L, or a count; per kg of the key input or by
     // equivalents in kg or L): a setting of another known kind never takes it (Tablets round 31, where a line is a mass).
     const has = lineKind(line);
@@ -332,11 +341,11 @@ function settingProblem(doc: MasterDoc, si: number, ti: number, block: Block, bs
   const ri = doc.stages.findIndex((x) => x.key === sk);
   const target = doc.stages[ri];
   const rt = target?.steps.findIndex((t) => t.key === tk) ?? -1;
-  if (!target || rt < 0) return `${v.ref}: no such stage and step`;
-  if (ri > si || (ri === si && rt >= ti)) return `${v.ref} comes later than this step`;
-  if (ri !== si && target.kind === 'sub-batch') return `${v.ref} is inside the sub-batch stage ${target.name}: refer to it from that stage only`;
+  if (!target || rt < 0) return `${refWords(doc, v.ref)} is no longer in the master: pick another value`;
+  if (ri > si || (ri === si && rt >= ti)) return `${refWords(doc, v.ref)} comes later than this step`;
+  if (ri !== si && target.kind === 'sub-batch') return `${refWords(doc, v.ref)} is inside the sub-batch stage ${target.name}: refer to it from that stage only`;
   const b = findBlock(target.steps[rt]!.block);
   const names = b ? [...b.fields, ...b.calcs].map((x) => x.name) : [];
-  if (!names.includes(name)) return `${v.ref}: step ${tk} has no field or calculation ${name}`;
+  if (!names.includes(name)) return `${target.name} › ${stepWords(doc, target, tk)} has no field or calculation ${name}`;
   return null;
 }

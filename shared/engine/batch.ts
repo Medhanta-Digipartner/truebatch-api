@@ -41,7 +41,8 @@ export function stepTitle(doc: MasterDoc, st: Step): string {
   const line = stepLineKey(st);
   const m = stepLine(doc, st);
   if (m && block?.title) return block.title.replace('{material}', `${m.name} (${m.code})`);
-  const what = line ? m?.name : typeof st.settings.what === 'string' ? st.settings.what : undefined;
+  // Fix S5 (D5): a material no longer in the master reads as its key and "(removed)" (the master check names it).
+  const what = line ? m?.name ?? `${line} (removed)` : typeof st.settings.what === 'string' ? st.settings.what : undefined;
   return [block?.name ?? st.key, what].filter(Boolean).join(': ');
 }
 /** The fields a step asks for: a pack without a leaflet is not asked about a leaflet. */

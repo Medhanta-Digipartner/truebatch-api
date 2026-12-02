@@ -8,7 +8,7 @@ import { keyInput, lineQuantity } from '../../../shared/engine/index.js';
 import { lineUse, ROLES, sharedMaterial, type FormulaLine, type MasterDoc, type Step } from '../../../shared/master/schema.js';
 import { lineUnit, UNIT_STEPS } from '../../../shared/master/kinds.js';
 import { AnswerBox, type OnAnswer } from './CheckPanel.js';
-import { move, newKey, qtyText } from './model.js';
+import { move, newKey, qtyText, removedWords, withoutLine } from './model.js';
 import { Decimal, Order, Picker } from './ui.js';
 
 type Adjust = NonNullable<FormulaLine['adjust']>;
@@ -63,7 +63,8 @@ export function FormulaTable({ doc, onChange, md, masters, selected, onSelect, p
                           onClick={(e) => e.stopPropagation()} onChange={(e) => put(i, { ...l, name: e.target.value.trim() ? `${base} (${e.target.value})` : base })} />;
                       })()}</td>
                     <td><select aria-label={`Stage of ${l.name}`} title={doc.stages.find((x) => x.key === l.stage)?.name} value={l.stage} onChange={(e) => put(i, { ...l, stage: e.target.value })}>
-                      {!doc.stages.some((s) => s.key === l.stage) && <option value={l.stage}>(choose)</option>}
+                      {/* Fix S5: a stage no longer in the master shows as "key (removed)", so the author picks the line's stage. */}
+                      {!doc.stages.some((s) => s.key === l.stage) && <option value={l.stage}>{l.stage ? removedWords(l.stage) : '(choose)'}</option>}
                       {doc.stages.filter((s) => s.kind !== 'preparation' || true).map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}</select></td>
                     <td><select aria-label={`Role of ${l.name}`} value={l.role} onChange={(e) => put(i, { ...l, role: e.target.value as FormulaLine['role'] })}>
                       {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select></td>
@@ -75,7 +76,7 @@ export function FormulaTable({ doc, onChange, md, masters, selected, onSelect, p
                     <td><button type="button" className="link dark" onClick={(e) => { e.stopPropagation(); onSelect(i); }}>{adjustSummary(l.adjust)}</button>{l.carriesRetest && <span className="cell-sub">retest date carries</span>}</td>
                     <td><Decimal label={`Molecular weight of ${l.name}`} placeholder="—" value={l.mw} onChange={(v) => put(i, opt(l, 'mw', v))} /></td>
                     <td><Decimal label={`Density of ${l.name}`} placeholder="—" value={l.density} onChange={(v) => put(i, opt(l, 'density', v))} /></td>
-                    <td><Order index={i} count={lines.length} what={l.name} onMove={(by) => set(move(lines, i, by))} onRemove={() => { set(lines.filter((_, j) => j !== i)); onSelect(undefined); }} /></td>
+                    <td><Order index={i} count={lines.length} what={l.name} onMove={(by) => set(move(lines, i, by))} onRemove={() => { onChange(withoutLine(doc, i)); onSelect(undefined); }} /></td>
                   </tr>
                 );
               })}

@@ -39,7 +39,7 @@ describe('a tolerance (notBatch)', () => {
       [{ formula: 'ksm' }, 'the batch quantity of Examplol acid'],
       [{ formula: 'ksm', adjusted: true }, 'the batch quantity of Examplol acid'],
       [{ header: 'batchSize' }, 'the batch size'],
-      [{ ref: 'step1/weigh-ksm/net' }, 'step1/weigh-ksm/net (an earlier step)'],
+      [{ ref: 'step1/weigh-ksm/net' }, 'Step 1: condensation › Weigh a material: Examplol acid › Net weight (an earlier step)'],
       [{ molar: true }, 'the molar theoretical yield'],
     ];
     for (const [v, what] of cases) {

@@ -9,7 +9,7 @@ import type { Kind } from '../../../shared/templates/index.js';
 import { lineKind } from '../../../shared/master/kinds.js';
 import { HEADER_VALUES, materialLines, type Limit, type MasterDoc, type SettingValue, type Step } from '../../../shared/master/schema.js';
 import { usedFields, verdictless, workedExample } from './example.js';
-import { earlierRefs, HEADER_LABEL, kindOfUnit, neededKind, unitLabel, unitOptions, unitsOf, limitChange } from './model.js';
+import { earlierRefs, lineWords, refWords, removedWords, HEADER_LABEL, kindOfUnit, neededKind, unitLabel, unitOptions, unitsOf, limitChange } from './model.js';
 import { lower, sentence, slotsOf, type Part } from './sentences.js';
 import { Decimal } from './ui.js';
 import { api } from '../api.js';
@@ -112,7 +112,8 @@ export function StepSettings({ doc, si, ti, onChange }: { doc: MasterDoc; si: nu
           <label>Only when the batch size is at most (kg)<Decimal label="Only when the batch size is at most (kg)" placeholder="always" value={step.onlyIf?.limit.high}
             onChange={(v) => opt('onlyIf', v ? { header: 'batchSize', limit: { high: v, unit: 'kg' } } : undefined)} /></label>
           <label>Order-critical: must come after<select value={step.orderAfter ?? ''} onChange={(e) => opt('orderAfter', e.target.value || undefined)}>
-            <option value="">(not order-critical)</option>{doc.stages[si]!.steps.map((t, j) => t.key !== step.key && <option key={t.key} value={t.key}>{j + 1}. {stepTitle(doc, t)}</option>)}</select></label>
+            <option value="">(not order-critical)</option>{doc.stages[si]!.steps.map((t, j) => t.key !== step.key && <option key={t.key} value={t.key}>{j + 1}. {stepTitle(doc, t)}</option>)}
+            {step.orderAfter && !doc.stages[si]!.steps.some((t) => t.key === step.orderAfter && t.key !== step.key) && <option value={step.orderAfter}>{removedWords(step.orderAfter)}</option>}</select></label>
         </div>
       </details>
     </div>
@@ -185,7 +186,9 @@ function Slot({ doc, si, ti, block, settings, name, onChange }: {
   }
   if (s.kind === 'material') {
     return <select className={cls} aria-label={s.label} value={typeof v === 'object' && 'formula' in v ? v.formula : ''} onChange={(e) => onChange(e.target.value ? { formula: e.target.value } : undefined)}>
-      <option value="">(choose a material)</option>{materialLines(doc).map((l) => <option key={l.key} value={l.key}>{l.code} {l.name}</option>)}</select>;
+      <option value="">(choose a material)</option>{materialLines(doc).map((l) => <option key={l.key} value={l.key}>{l.code} {l.name}</option>)}
+      {/* Fix S5: a material no longer in the master stays shown, so the author picks another one (or removes the step). */}
+      {typeof v === 'object' && 'formula' in v && !materialLines(doc).some((l) => l.key === v.formula) && <option value={v.formula}>{removedWords(v.formula)}</option>}</select>;
   }
   if (s.kind === 'limit') {
     const field = block.fields.find((f) => f.kind === 'number' && f.unit && !f.unit.startsWith('$') && kindOfUnit(f.unit) === kind);
@@ -217,6 +220,9 @@ function LimitEdit({ label, value, kind, unit, onChange, missing }: { label: str
   );
 }
 
+/** An earlier step's value that is not offered here: named, "(removed)" when it is gone, otherwise "not an earlier step". */
+const staleRef = (doc: MasterDoc, ref: string) => { const w = refWords(doc, ref); return w.includes('(removed)') ? w : `${w} (not an earlier step here)`; };
+
 /**
  * Where a quantity comes from: a typed value, a formula line, the header, or an earlier step (compatible kinds only).
  * `typedOnly`: a tolerance (notBatch), only "a value I type".
@@ -234,6 +240,11 @@ function QuantitySource({ doc, si, ti, label, kind, value, onChange, missing, ty
       : k === 'h' ? { header: x as (typeof HEADER_VALUES)[number] } : k === 'r' ? { ref: x } : k === 'm' ? { molar: true } : undefined);
   };
   const typed = typeof value === 'string' ? /^(\S*)\s*(.*)$/.exec(value) : null;
+  const offered = new Set([...doc.formula.filter((l) => fits(lineKind(l))).flatMap((l) => [`f:${l.key}`, ...(l.adjust ? [`fa:${l.key}`] : [])]),
+    ...HEADER_VALUES.filter((h) => fits(HEADER_LABEL[h].kind)).map((h) => `h:${h}`), ...(fits('mass') ? ['m:'] : []), ...refs.map((r) => `r:${r.ref}`)]);
+  const stale = value === undefined || typeof value === 'string' || 'unit' in value || offered.has(code) ? undefined
+    : 'formula' in value ? (doc.formula.some((l) => l.key === value.formula) ? `${lineWords(doc, value.formula)}${value.adjusted ? ', adjusted for the lot' : ''} (not a choice here)` : removedWords(value.formula))
+    : 'header' in value ? `${HEADER_LABEL[value.header].label} (not a choice here)` : 'ref' in value ? staleRef(doc, value.ref) : 'the molar theoretical yield (not a choice here)';
   return (
     <span className={missing ? 'quantity missing' : 'quantity'}>
       <select aria-label={label} value={code} onChange={(e) => pick(e.target.value)}>
@@ -255,6 +266,9 @@ function QuantitySource({ doc, si, ti, label, kind, value, onChange, missing, ty
         )}
         {fits('mass') && <option value="m:">the molar theoretical yield of this stage (T28)</option>}
         {refs.length > 0 && <optgroup label="An earlier step">{refs.map((r) => <option key={r.ref} value={`r:${r.ref}`}>{r.label}</option>)}</optgroup>}
+        {/* Fix S5: a value no longer offered here (its line, stage or step removed, or moved after this step) stays shown,
+            named, so the author picks another one. */}
+        {stale && <option value={code}>{stale}</option>}
       </select>
       {typed && (
         <>

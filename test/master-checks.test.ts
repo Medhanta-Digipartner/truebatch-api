@@ -134,7 +134,7 @@ describe('master checks', () => {
   });
 
   it('TA-01 the formula: each line in a stage, a quantity or equivalents, its molecular weight and density where needed, one starting material per stage', () => {
-    expect(after((d) => { d.formula[2]!.stage = 'nowhere'; })).toEqual(['error TA-01 formula[2].stage: Sodium hydroxide is charged in no stage of this master']);
+    expect(after((d) => { d.formula[2]!.stage = 'nowhere'; })).toEqual(['error TA-01 formula[2].stage: Sodium hydroxide is charged in nowhere (removed), no longer a stage of this master: pick its stage']);
     expect(after((d) => { d.formula[1]!.quantity = '50.0'; })).toEqual(['error TA-01 formula[1]: Exampline: give its quantity or its equivalents (one of them)']);
     expect(after((d) => { delete d.formula[1]!.eq; })).toEqual(['error TA-01 formula[1]: Exampline: give its quantity or its equivalents (one of them)']);
     expect(errors((d) => { delete d.formula[1]!.mw; })).toEqual(['error TA-13 formula[1].mw: Exampline is charged by equivalents: give its molecular weight (g/mol)']);
@@ -209,16 +209,16 @@ describe('master checks', () => {
 
   it('a reference to a field that does not exist, comes later, or is inside another sub-batch stage is an error', () => {
     const ref = (r: string) => after((d) => { step(d, 'salt', 'yield').settings.theoretical = { ref: r }; });
-    expect(ref('step1/yield/nothing')).toEqual(['error - stages[2].steps[1].settings.theoretical: step1/yield/nothing: step yield has no field or calculation nothing']);
-    expect(ref('drying/yield/output')).toEqual(['error - stages[2].steps[1].settings.theoretical: drying/yield/output comes later than this step']);
-    expect(ref('nowhere/x/y')).toEqual(['error - stages[2].steps[1].settings.theoretical: nowhere/x/y: no such stage and step']);
+    expect(ref('step1/yield/nothing')).toEqual(['error - stages[2].steps[1].settings.theoretical: Step 1: condensation › 7. Stage yield has no field or calculation nothing']);
+    expect(ref('drying/yield/output')).toEqual(['error - stages[2].steps[1].settings.theoretical: Drying › Stage yield › Output comes later than this step']);
+    expect(ref('nowhere/x/y')).toEqual(['error - stages[2].steps[1].settings.theoretical: nowhere (removed) › x › y is no longer in the master: pick another value']);
     expect(ref('step1/yield/output')).toEqual([]);
   });
 
   it('unknown blocks, missing settings and stages used before they exist are errors; an unused preparation is a warning', () => {
     expect(after((d) => { step(d, 'step1', 'mill').block.version = 9; })).toEqual(['error - stages[1].steps[5].block: No block sieve version 9']);
     expect(after((d) => { delete step(d, 'step1', 'dry').settings.lodLimit; })).toEqual(['error - stages[1].steps[4].settings.lodLimit: LOD limit is not set']);
-    expect(after((d) => { d.stages[1]!.uses = ['drying']; })).toEqual(['warning - stages[0]: No stage uses the preparation Base solution', 'error - stages[1].uses: drying is not an earlier stage']);
+    expect(after((d) => { d.stages[1]!.uses = ['drying']; })).toEqual(['warning - stages[0]: No stage uses the preparation Base solution', 'error - stages[1].uses: Drying is not an earlier stage']);
   });
 });
 

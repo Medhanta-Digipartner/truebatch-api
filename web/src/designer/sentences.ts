@@ -5,6 +5,7 @@ import { findBlock } from '../../../shared/blocks/index.js';
 import { refsIn } from '../../../shared/blocks/format.js';
 import { materialLines, type Limit, type MasterDoc, type SettingValue } from '../../../shared/master/schema.js';
 import { stepTitle } from '../../../shared/engine/batch.js';
+import { lineWords } from '../../../shared/master/refs.js';
 import { findUnit } from '../../../shared/templates/index.js';
 import { HEADER_LABEL, unitLabel } from './model.js';
 
@@ -120,7 +121,7 @@ export function settingText(doc: MasterDoc, v: SettingValue | undefined): string
   if ('unit' in v) return limitText(v);
   if ('formula' in v) {
     const l = materialLines(doc).find((x) => x.key === v.formula);
-    return `the batch quantity of ${l?.name || v.formula}${v.adjusted ? ', adjusted for the lot' : ''}`;
+    return `the batch quantity of ${l?.name || lineWords(doc, v.formula)}${v.adjusted ? ', adjusted for the lot' : ''}`;
   }
   if ('header' in v) return HEADER_LABEL[v.header].label;
   if ('molar' in v) return 'the molar theoretical yield of this stage';
@@ -130,7 +131,7 @@ export function settingText(doc: MasterDoc, v: SettingValue | undefined): string
   const b = t && findBlock(t.block);
   const what = b ? [...b.fields, ...b.calcs].find((x) => x.name === name)?.label : undefined;
   // The step by its title as on the floor ("Weigh a material: Paracetamol"), not its block's name.
-  return `the ${lower(what ?? name ?? '')} of step ${t ? stepTitle(doc, t) : tk} in ${s?.name ?? sk}`;
+  return `the ${lower(what ?? name ?? '')} of step ${t ? stepTitle(doc, t) : `${tk} (removed)`} in ${s?.name ?? `${sk} (removed)`}`;
 }
 
 /**
