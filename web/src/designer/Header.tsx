@@ -1,11 +1,11 @@
 // Screen 2: the header (the API as a material of master data, the API expected in kg, its molecular weight and retest
 // period) and the new-master dialog with what the master starts from: empty, a process skeleton, or a copy of another
 // master (scaled to the batch size).
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../api.js';
 import { createMaster, getVersion, STATE_LABEL, type MasterData, type MasterRow } from '../api-designer.js';
 import { masterSchema, type MasterDoc } from '../../../shared/master/schema.js';
-import { COPIED_HEADER, copiedHeader, dispensingRoomChoices, scaleDoc } from './model.js';
+import { COPIED_HEADER, copiedHeader, noteTyped, dispensingRoomChoices, scaleDoc } from './model.js';
 import { SKELETON_LIST, skeletonStages } from './skeletons.js';
 import { ChipSet, Decimal, Picker } from './ui.js';
 
@@ -59,6 +59,9 @@ export function NewMaster({ md, masters, copyOf, onCreated, onCancel }: {
     ...(copyOf?.header ?? { productItemId: '', productCode: '', productName: '', batchSize: '', retestMonths: 0 }) });
   const skeletons = SKELETON_LIST;
   const [start, setStart] = useState<Start>(copyOf ? { kind: 'copy', versionId: copyOf.id } : { kind: 'skeleton', id: skeletons[0]!.id });
+  // Fix S6 (lead decision): what the author typed in the dialog; a copy picked after keeps it (copiedHeader).
+  const typed = useRef(new Set<PropertyKey>());
+  const edit = (h: Header) => { noteTyped(typed.current, header, h); setHeader(h); };
   const [source, setSource] = useState<MasterDoc | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -70,7 +73,7 @@ export function NewMaster({ md, masters, copyOf, onCreated, onCancel }: {
     void getVersion(start.versionId).then((v) => {
       if (!current) return;
       setSource(v.doc);
-      setHeader((h) => copiedHeader(h, v.doc.header, COPIED_HEADER));
+      setHeader((h) => copiedHeader(h, v.doc.header, COPIED_HEADER, typed.current));
     });
     return () => { current = false; };
   }, [start.kind === 'copy' ? start.versionId : 0]);
@@ -102,7 +105,7 @@ export function NewMaster({ md, masters, copyOf, onCreated, onCancel }: {
     <div className="overlay" role="dialog" aria-modal="true" aria-label={copyOf ? 'Copy a master' : 'New master'}>
       <form className="card dialog wide" onSubmit={submit}>
         <h2>{copyOf ? `Copy ${copyOf.header.productCode} version ${copyOf.versionNo}` : 'New master'}</h2>
-        <HeaderFields header={header} onChange={setHeader} md={md} />
+        <HeaderFields header={header} onChange={edit} md={md} />
         <fieldset className="checklist">
           <legend>Start from</legend>
           {skeletons.map((s) => (

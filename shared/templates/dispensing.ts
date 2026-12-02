@@ -14,7 +14,8 @@ import type { Kind, Unit } from './units.js';
  */
 const weighedDp = (value: Dec, unit: string, decimals?: number): number => {
   const base = decimals ?? defaultDecimals(unit);
-  return decimals ?? (!value.isZero() && value.abs().lt(1) ? Math.max(base, 3 - Math.floor(Dec.log10(value.abs()).toNumber())) : base);
+  // Fix S6 (D6): not when the value is exact at the unit's decimals (0.30 kg reads 0.300 kg, as series.ts centreDecimalsOf).
+  return decimals ?? (!value.isZero() && value.abs().lt(1) && !new Dec(value.toFixed(base, Dec.ROUND_HALF_UP)).eq(value) ? Math.max(base, 3 - Math.floor(Dec.log10(value.abs()).toNumber())) : base);
 };
 
 const MASS: Kind[] = ['mass'];

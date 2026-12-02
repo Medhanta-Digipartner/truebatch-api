@@ -150,7 +150,9 @@ export interface Around {
 }
 
 /** The decimals a centre or target is rounded to: `dp`, more for a small value (at least 4 significant figures). */
-export const centreDecimalsOf = (v: Dec, dp: number) => (!v.isZero() && v.abs().lt(1) ? Math.max(dp, 3 - Math.floor(Dec.log10(v.abs()).toNumber())) : dp);
+// Fix S6 (D6, "target 0.3000 kg" beside a net of 0.300 kg): only when the figure at `dp` decimals is not the value itself;
+// a small value that is exact at `dp` (0.30 kg of carbon) reads like every other target (0.300 kg).
+export const centreDecimalsOf = (v: Dec, dp: number) => (!v.isZero() && v.abs().lt(1) && !new Dec(v.toFixed(dp, Dec.ROUND_HALF_UP)).eq(v) ? Math.max(dp, 3 - Math.floor(Dec.log10(v.abs()).toNumber())) : dp);
 /** A centre or target rounded for the worked line: `dp` decimals, more for a small value (at least 4 significant figures). */
 export const roundedText = (v: Dec, unit: string, dp: number) => `${fmt(v, centreDecimalsOf(v, dp))}${unit ? ` ${unit}` : ''}`;
 

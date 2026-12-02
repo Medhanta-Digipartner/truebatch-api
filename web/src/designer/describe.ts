@@ -102,8 +102,11 @@ export function describeMaster(doc: MasterDoc, units?: Units, { items = false } 
     ] })),
 
     // The calculation checks the author answered (or not yet), for the checker and QA; only when there are some.
-    ...[{ key: 'answers', title: 'Calculation checks', lines: masterChecks(doc).flatMap((p) => (p.question ? [{ key: p.question.key,
-      text: `${placeLabel(doc, p.path)}: ${p.message} ${p.question.answer ? `Answered: ${p.question.answer.choice}${p.question.answer.reason ? `. Reason: ${p.question.answer.reason}` : ''}.` : 'Not answered yet.'}` }] : [])) }].filter((s) => s.lines.length),
+    ...[{ key: 'answers', title: 'Calculation checks', lines: [...masterChecks(doc).flatMap((p) => (p.question ? [{ key: p.question.key,
+      text: `${placeLabel(doc, p.path)}: ${p.message} ${p.question.answer ? `Answered: ${p.question.answer.choice}${p.question.answer.reason ? `. Reason: ${p.question.answer.reason}` : ''}.` : 'Not answered yet.'}` }] : [])),
+      // Fix S6 (TA-25): the answer why a finished API's retest date does not carry (the question needs the other masters).
+      ...doc.formula.flatMap((l) => { const a = !l.carriesRetest && doc.answers?.[`finished-api/${l.key}`];
+        return a ? [{ key: `finished-api/${l.key}`, text: `Formula › ${l.name}: ${a.about} Answered: ${a.choice}${a.reason ? `. Reason: ${a.reason}` : ''}.` }] : []; })] }].filter((s) => s.lines.length),
     ...(items ? [{ key: 'items', title: 'Master data items', lines: [
       { key: 'product', text: `API ${h.productCode}: master data item ${h.productItemId}.` },
       ...doc.formula.flatMap((l) => [{ key: `formula:${l.key}`, text: `${l.name} (${l.code}): master data item ${l.materialItemId}.` },

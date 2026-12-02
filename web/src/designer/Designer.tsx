@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, can, type Me } from '../api.js';
 import { getVersion, listMasters, loadMasterData, saveVersion, STATE_CHIP, STATE_LABEL, type MasterData, type MasterRow, type Version } from '../api-designer.js';
-import { blocking, masterChecks } from '../../../shared/master/checks.js';
+import { blocking, finishedApiChecks, finishedApis, masterChecks } from '../../../shared/master/checks.js';
 import { placeChecks } from '../../../shared/master/places.js';
 import { masterSchema, type MasterDoc } from '../../../shared/master/schema.js';
 import { CheckPanel, type OnAnswer } from './CheckPanel.js';
@@ -70,7 +70,8 @@ export function Designer({ me, versionId, onBack, onOpen }: { me: Me; versionId:
 
   const parsed = useMemo(() => (doc ? masterSchema.safeParse(doc) : null), [doc]);
   // The master's own checks, and (once master data is read) whether the floor finds a machine for each step (TA-11).
-  const problems = useMemo(() => (parsed?.success ? [...masterChecks(parsed.data), ...(md ? placeChecks(parsed.data, md) : [])] : null), [parsed, md]);
+  // Fix S6 (TA-25): and whether a starting material that is a finished API carries its lots' retest date.
+  const problems = useMemo(() => (parsed?.success ? [...masterChecks(parsed.data), ...(md ? [...placeChecks(parsed.data, md), ...finishedApiChecks(parsed.data, finishedApis(rows, md.materials))] : [])] : null), [parsed, md, rows]);
   const go = (path: string) => { const p = placeOf(path); setPlace(p); setTab(p.tab); };
 
   if (error) return <><button className="link dark" onClick={onBack}>← {product.masters}</button><p className="notice">{error}</p></>;

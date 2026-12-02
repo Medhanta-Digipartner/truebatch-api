@@ -243,14 +243,42 @@ const CLASS1 = /\b(benzene|carbon tetrachloride|1,2-dichloroethane|1,1-dichloroe
 const WET = /\b(wet|cake|damp|solvent-wet)\b/i;
 const SIZE = /\b(d\s?\(?0?\.?[159]0?\)?|d10|d50|d90|dv\d+|particle size|surface area|polymorph|crystal form)\b/i;
 
+/** A warning the author answers, kept in doc.answers under `key`; `was`: its earlier wording (an answer given to it still counts, fix S5). */
+const asker = (doc: MasterDoc, out: Problem[]) => (path: string, key: string, message: string, options: string[], needsReason = false, was?: string, rule?: string) => {
+  const a = doc.answers?.[key];
+  const ok = a && [message, was].some((m) => m !== undefined && (a.about === m || a.about === plainWords(m))) && options.includes(a.choice) && (!needsReason || a.reason.trim() !== '');
+  out.push({ level: 'warning', path, message, ...(rule ? { rule } : {}), question: { key, options, needsReason, ...(ok ? { answer: a } : {}) } });
+  return ok ? a.choice : undefined;
+};
+
+/**
+ * The materials that are a finished API (fix S6, lead decision): the product of an effective master of this app, or a
+ * material master data marks as an API (category "api").
+ */
+export function finishedApis(masters: readonly { state: string; header: { productItemId: string } }[], materials: readonly { itemId: string; category: string | null }[] = []): Set<string> {
+  return new Set([
+    ...masters.filter((m) => m.state === 'effective').map((m) => m.header.productItemId),
+    ...materials.filter((m) => (m.category ?? '').trim().toLowerCase() === 'api').map((m) => m.itemId),
+  ]);
+}
+
+/**
+ * TA-25 (fix S6, lead decision): a starting material that is itself a finished API, on a line without "Finished API lot"
+ * ticked, makes the batch's retest date start afresh. Asked, never ticked for the author: a blend or a reprocessing
+ * carries its lots' retest date; a new crystallisation may not, and the author says why.
+ */
+export function finishedApiChecks(doc: MasterDoc, finished: ReadonlySet<string>): Problem[] {
+  const out: Problem[] = [];
+  const ask = asker(doc, out);
+  doc.formula.forEach((l, i) => {
+    if (l.role !== 'starting material' || l.carriesRetest || !finished.has(l.materialItemId)) return;
+    ask(`formula[${i}].carriesRetest`, `finished-api/${l.key}`, `${l.code} is a finished API: should its lots' retest date carry to the batch (blend/reprocess)? Tick "Finished API lot" or answer why not.`, ['retest not carried'], true, undefined, 'TA-25');
+  });
+  return out;
+}
+
 function calculationChecks(doc: MasterDoc, out: Problem[]): void {
-  // `was`: the warning's earlier wording (an answer given to it still counts, fix S5).
-  const ask = (path: string, key: string, message: string, options: string[], needsReason = false, was?: string) => {
-    const a = doc.answers?.[key];
-    const ok = a && [message, was].some((m) => m !== undefined && (a.about === m || a.about === plainWords(m))) && options.includes(a.choice) && (!needsReason || a.reason.trim() !== '');
-    out.push({ level: 'warning', path, message, question: { key, options, needsReason, ...(ok ? { answer: a } : {}) } });
-    return ok ? a.choice : undefined;
-  };
+  const ask = asker(doc, out);
   doc.formula.forEach((l, i) => {
     // ICH Q3C Class 1 (template test M8): a solvent to avoid; its use needs a reason and a residual-solvent test.
     if (CLASS1.test(l.name)) {

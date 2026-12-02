@@ -201,9 +201,12 @@ td.num { display: table-cell; max-width: none; }
    quantity, the whole stage name; MW, density and the order buttons scroll inside the card, the material column stays. */
 .formula-table { font-size: 0.9rem; overflow: visible; }
 .formula-table :is(select, input) { font-size: 0.85rem; }
-.formula-table select[aria-label^='Stage'] { max-width: none; }
+.formula-table select[aria-label^='Stage'] { max-width: 15em; }
+/* Fix S6 (D1, 1366 px): the role under the stage, the unit no wider than its words need, room for "which use". */
+.formula-table td select[aria-label^='Role'] { display: block; margin-top: 4px; }
+.formula-table td.qty select { max-width: 9em; }
 .formula-table td.qty select { display: block; margin-top: 4px; }
-.formula-table td:first-child { min-width: 10em; }
+.formula-table td:first-child { min-width: 12.5em; }
 .formula-table td:first-child input { width: 100%; }
 .formula-table :is(td, th):first-child { position: sticky; left: 0; z-index: 1; background: var(--card); }
 .formula-table th:first-child { background: #fbf7f4; z-index: 2; }

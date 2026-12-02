@@ -6,7 +6,7 @@ import { parseId, requirePermission, type Permission, type SessionUser } from '.
 import { usableItem, type Master } from '../master.js';
 import { SignError, authenticateSigner, contentHash, sign, type Meaning } from '../signatures.js';
 import { BLOCKS } from '../../shared/blocks/index.js';
-import { blocking, masterChecks, type Problem } from '../../shared/master/checks.js';
+import { blocking, finishedApiChecks, finishedApis, masterChecks, type Problem } from '../../shared/master/checks.js';
 import { finenessChecks } from '../../shared/master/places.js';
 import { lineUse, masterSchema, sharedMaterial, type MasterDoc, type MasterState } from '../../shared/master/schema.js';
 import { isHand, type Source } from '../../shared/engine/links.js';
@@ -125,7 +125,7 @@ export function masterRoutes(app: FastifyInstance, sql: Sql) {
     const id = parseId(req.params.id);
     const v = id === null ? undefined : await masterVersion(sql, id);
     if (!v) return reply.code(404).send({ error: 'not_found' });
-    return { problems: [...masterChecks(v.doc), ...await masterDataChecks(app, v.doc)] };
+    return { problems: [...masterChecks(v.doc), ...await masterDataChecks(app, sql, v.doc)] };
   });
 
   reviewRoutes(app, sql);
@@ -135,11 +135,17 @@ export function masterRoutes(app: FastifyInstance, sql: Sql) {
  * Round 4 (API TA260015): the checks against master data the server makes too, so far the balance fineness (TA-11,
  * shared/master/places.ts). Master data not answering: nothing is said (MMS checks the booth again at weighing).
  */
-async function masterDataChecks(app: FastifyInstance, doc: MasterDoc): Promise<Problem[]> {
+async function masterDataChecks(app: FastifyInstance, q: Sql | Tx, doc: MasterDoc): Promise<Problem[]> {
+  // Fix S6 (TA-25): a starting material that is a finished API (the product of an effective master here, or an API in
+  // master data) asks whether its retest date carries. The masters are this app's own; master data may not answer.
+  const masters = await q<{ state: string; header: { productItemId: string } }[]>`
+    select state, jsonb_build_object('productItemId', doc->'header'->>'productItemId') as header from master_versions where state = 'effective'`;
+  const materials = await app.master.materials().catch(() => []);
+  const finished = finishedApiChecks(doc, finishedApis(masters, materials));
   try {
     const [equipment, rooms] = await Promise.all([app.master.equipment(), app.master.rooms()]);
-    return finenessChecks(doc, { equipment, rooms });
-  } catch { return []; }
+    return [...finenessChecks(doc, { equipment, rooms }), ...finished];
+  } catch { return finished; }
 }
 
 // ---- Review and approval (TA-02) ----
@@ -263,7 +269,7 @@ function reviewRoutes(app: FastifyInstance, sql: Sql) {
     const id = parseId(req.params.id);
     const l = id === null ? null : await loadReview(sql, id);
     if (!l) return reply.code(404).send({ error: 'not_found' });
-    if (l.v.state === 'draft' || l.v.state === 'in_review') l.place = await masterDataChecks(app, l.v.doc);
+    if (l.v.state === 'draft' || l.v.state === 'in_review') l.place = await masterDataChecks(app, sql, l.v.doc);
     const comments = await sql`
       select c.id::int, c.path, c.text, u.full_name as "personName", c.at from master_comments c join users u on u.id = c.person_id
       where c.version_id = ${l.v.id} order by c.id`;
@@ -315,7 +321,7 @@ function reviewRoutes(app: FastifyInstance, sql: Sql) {
           // 1. read
           const l = await loadReview(tx, id, true);
           if (!l) throw new ReviewError(404, 'not_found');
-          if (action === 'submit' || action === 'approve') l.place = await masterDataChecks(app, l.v.doc);
+          if (action === 'submit' || action === 'approve') l.place = await masterDataChecks(app, tx, l.v.doc);
           // 2. allowed?
           const no = reviewRefusal(action, l, user);
           if (no) throw new ReviewError(no.status, no.error, [no.message]);

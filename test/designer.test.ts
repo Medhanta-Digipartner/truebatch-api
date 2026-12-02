@@ -5,7 +5,7 @@ import { masterSchema } from '../shared/master/schema.js';
 import { stepTitle } from '../shared/engine/batch.js';
 import { describeMaster, diffMasters, stepText } from '../web/src/designer/describe.js';
 import { dispensing, workedExample } from '../web/src/designer/example.js';
-import { answerDoc, COPIED_HEADER, copiedHeader, earlierRefs, neededKind, scaleDoc, stepFrom, withoutStage } from '../web/src/designer/model.js';
+import { answerDoc, COPIED_HEADER, copiedHeader, noteTyped, earlierRefs, neededKind, scaleDoc, stepFrom, withoutStage } from '../web/src/designer/model.js';
 import { sentence, sentenceText } from '../web/src/designer/sentences.js';
 import { SKELETON_LIST, skeletonStages } from '../web/src/designer/skeletons.js';
 import { api, unplaced } from './engine-fixture.js';
@@ -162,5 +162,26 @@ describe('master designer', () => {
     expect(stages).toHaveLength(d.stages.length - 1);
     expect(stages.some((s) => s.uses.includes(gone))).toBe(false);
     expect(masterChecks({ ...d, stages }).map((p) => p.message).join('\n')).not.toMatch(/is not an earlier stage/);
+  });
+});
+
+describe('fix S6: the copy dialog keeps what the author typed', () => {
+  it('a copy picked fills only the values not typed; one typed stays; one emptied takes the picked master\'s', () => {
+    const keys = ['batchSize', 'a', 'b'];
+    const typed = new Set<PropertyKey>();
+    const start: Record<string, unknown> = { batchSize: '', a: 'x', b: 'one' };
+    const edited = { ...start, batchSize: '18.0' };
+    noteTyped(typed, start, edited);
+    const once = copiedHeader<Record<string, unknown>>(edited, { batchSize: '24.0', a: 'y', b: 'two' }, keys, typed);
+    expect(once).toEqual({ batchSize: '18.0', a: 'y', b: 'two' });
+    // The author empties the batch size: the next pick fills it, and a value not typed follows every pick.
+    const emptied = { ...once, batchSize: '' };
+    noteTyped(typed, once, emptied);
+    const again = copiedHeader<Record<string, unknown>>(emptied, { batchSize: '30.0', b: 'three' }, keys, typed);
+    expect(again).toEqual({ batchSize: '30.0', b: 'three' });
+    // Typed again, then picked again: it stays.
+    const retyped = { ...again, b: 'mine' };
+    noteTyped(typed, again, retyped);
+    expect(copiedHeader<Record<string, unknown>>(retyped, { batchSize: '40.0', a: 'z', b: 'four' }, keys, typed)).toEqual({ batchSize: '40.0', a: 'z', b: 'mine' });
   });
 });
