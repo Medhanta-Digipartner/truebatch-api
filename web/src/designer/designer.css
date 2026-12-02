@@ -189,9 +189,13 @@ td.num { display: table-cell; max-width: none; }
 .formula-table input.dec { width: 5.5em !important; }
 .formula-table th { padding: 10px; }
 .step-settings > select, .d-section > select { max-width: 100%; }
-.formula-table select[aria-label^='Role'] { max-width: 8.5em; }
+.formula-table select[aria-label^='Role'] { max-width: none; } /* the whole role shows: "starting material", "packing material" */
 .formula-table select[aria-label^='Place'] { max-width: 10em; }
 .formula-table td .link { font-size: 0.85rem; text-align: left; min-height: 0; padding: 2px 0; }
 .formula-table td, .formula-table th { padding-left: 8px; padding-right: 8px; }
 .chip-draft { background: #efe9e4; color: var(--brand-grey); }
 td.small { overflow-wrap: anywhere; min-width: 16em; }
+
+/* A read-only version (effective, in review, no author right): the designer's fieldset is disabled; show it. */
+.designer-page :is(input, select, textarea):disabled { background: #f4f1ee; color: var(--muted); border-color: var(--line); cursor: not-allowed; opacity: 1; }
+.designer-page select:disabled { appearance: none; }
