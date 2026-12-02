@@ -42,7 +42,7 @@ export interface BatchDetail {
     // What the batch has used of each lot (signed steps), as published to MMS: terminating asks what went back to stores.
     issued: Returned[];
     // TA-27: the date of manufacture and the retest date worked out from it, once the first step started.
-    manufacturedOn?: string; retestOn?: string };
+    manufacturedOn?: string; retestOn?: string; retestWhy?: string };
   master: { id: number; versionNo: number; doc: MasterDoc };
   stages: StageRow[]; timers: TimerRow[]; steps: StepRow[];
   // Each stage's rooms: one line clearance per room, and any room used without its own (shared/engine/rooms.ts).

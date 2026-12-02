@@ -856,6 +856,31 @@ describe('the views TrueBatch publishes', () => {
     expect((await lots())[0]).toMatchObject({ retest_on: '2028-03-31' });
   });
 
+  it('TA-25 screen round S1-2: a blend of lots of another API into a new grade code, and a reprocessing of one lot, retest no later than the earliest starting-material lot; a reagent lot does not count', async () => {
+    const [u] = await t.owner<{ id: number }[]>`select id::int from users order by id limit 1`;
+    const batch = async (no: string, starting: string[], reagent?: string) => {
+      const doc = { header: { productCode: 'API-9K', productItemId: 'mat-api9k', productName: 'Lot test API, grade K', retestMonths: 36 },
+        formula: [...starting.map((_, i) => ({ key: `sm${i}`, materialItemId: 'mat-api9', code: 'API-9', name: 'Lot test API', role: 'starting material' })),
+          { key: 'aid', materialItemId: 'mat-aid', code: 'MAT-AID', name: 'Process aid', role: 'reagent' }],
+        stages: [{ key: 'blend', steps: [...starting.map((_, i) => ({ key: `w${i}`, block: { id: 'weigh', version: 1 }, settings: { target: { formula: `sm${i}` } } })),
+          { key: 'aid', block: { id: 'weigh', version: 1 }, settings: { target: { formula: 'aid' } } }] }] };
+      const [v] = await t.owner<{ id: number }[]>`insert into master_versions (version_no, doc, created_by) values (1, ${t.owner.json(doc as never)}, ${u!.id}) returning id::int`;
+      const [b] = await t.owner<{ id: number }[]>`insert into batches (batch_no, master_version_id, issued_by) values (${no}, ${v!.id}, ${u!.id}) returning id::int`;
+      const add = (step: number, kind: string, payload: object, at: string) => t.owner`
+        insert into step_events (batch_id, stage, sub, step, round, kind, payload, person_id, at) values (${b!.id}, 0, 1, ${step}, 1, ${kind}, ${t.owner.json(payload as never)}, ${u!.id}, ${at})`;
+      await add(0, 'started', {}, '2026-12-01 06:00+00');
+      for (const [i, until] of starting.entries()) await add(i, 'value', { values: { lot: `L${i}`, 'lot.expiry': until } }, '2026-12-01 06:10+00');
+      if (reagent) await add(starting.length, 'value', { values: { lot: 'AID-1', 'lot.expiry': reagent } }, '2026-12-01 06:20+00');
+      const [r] = await t.owner.unsafe(`select retest_on::text from ${rep()}.output_lot_v1 where lot_number = '${no}'`);
+      return r!.retest_on as string;
+    };
+    // Manufactured 1 Dec 2026 + 36 months: 30 Nov 2029, unless a lot of the starting material (API-9) comes first.
+    expect(await batch('LOT-K1', ['2028-11-22', '2028-09-30', '2028-10-31'])).toBe('2028-09-30');
+    expect(await batch('LOT-K2', ['2028-06-30'])).toBe('2028-06-30');
+    // A reagent's lot (a process aid) is not a lot of the API blended or reprocessed.
+    expect(await batch('LOT-K3', ['2030-06-30'], '2027-01-31')).toBe('2029-11-30');
+  });
+
   it('TA-25 loop round 5 (TA260019 read "QC report —" in MMS): output_lot_v1 gives the CoA number QC approved the batch with; none before, none on a recovered solvent', async () => {
     const [u] = await t.owner<{ id: number }[]>`select id::int from users order by id limit 1`;
     const doc = { header: { productCode: 'API-7', productItemId: 'mat-api7', productName: 'CoA test API', retestMonths: 36 },

@@ -79,6 +79,14 @@ export function masterChecks(doc: MasterDoc): Problem[] {
       // Tablets round 32 (TB-P4): a packing material's steps count in its unit; a unit changed afterwards left them in the old one.
       const counted = UNIT_STEPS.includes(st.block.id) && typeof st.settings.unit === 'string' && doc.formula.find((l) => l.key === (st.settings.material as { formula?: string } | undefined)?.formula);
       if (counted && lineUnit(counted) !== st.settings.unit) error(`${p}.settings.unit`, `${counted.name} is counted in ${lineUnit(counted)} in the formula, but this step in ${String(st.settings.unit)}: make them the same`, 'TB-P4');
+      // Screen round S1-1 (a copy to 15 kg made the drums' count expected 1 while the formula issues 2): a count typed in a
+      // step that counts a formula line in units (drums, labels) is the line's count.
+      const line = typeof st.settings.material === 'object' && 'formula' in st.settings.material ? doc.formula.find((l) => l.key === (st.settings.material as { formula: string }).formula) : undefined;
+      if (line?.quantity && lineKind(line) === 'count') for (const bs of block.settings) {
+        const v = st.settings[bs.name];
+        const q = bs.kind === 'quantity' && typeof v === 'string' ? quantityOf(v) : undefined;
+        if (q?.u.kind === 'count' && !q.v.eq(line.quantity)) error(`${p}.settings.${bs.name}`, `${bs.label}: ${v}, but the formula counts ${line.quantity} ${lineUnit(line)} of ${line.name}: make them the same`, 'TA-26');
+      }
       for (const [name, v] of Object.entries(st.settings)) {
         const bs = block.settings.find((x) => x.name === name);
         const listed = !bs?.options || (typeof v === 'string' && bs.options.includes(v));

@@ -6,6 +6,8 @@ import {
 } from '../shared/engine/index.js';
 import { at, ev, fail, pass, reading, small, api } from './engine-fixture.js';
 import { lineQuantity } from '../shared/engine/values.js';
+import { retestOf, retestWhy, type StepView } from '../shared/engine/index.js';
+import { stepLine } from '../shared/master/schema.js';
 
 const kinds = (s: string) => s.split(' ').filter(Boolean).map((k) => ev(k as StepEvent['kind'], '0.1.0.1'));
 const stateOf = (doc: ReturnType<typeof small>, events: StepEvent[], id: string, now = at(1000)) => {
@@ -491,5 +493,30 @@ describe('steps as people name them', () => {
     expect(v.blocked).toBeUndefined();
     const wait = small([{ steps: [{ name: 'Granulate to the end point', checker: true, waitForCheck: true }, {}] }]);
     expect(openSteps(wait, [ev('started', '0.1.0.1'), ev('done', '0.1.0.1')], at(10)).steps[1]!.blocked).toBe('Waits for “Granulate to the end point” to be checked');
+  });
+});
+
+describe('TA-25 screen round S1-2: the retest date is never later than a lot of the starting material used, whatever its item code', () => {
+  // The fixture's starting material (Examplol acid, another item than the API) weighed in step 1, and a reagent.
+  const doc = api();
+  const at1 = (step: number, values: Record<string, string>) => ({ key: { stage: 1, sub: 1, step, round: 1 }, values }) as unknown as StepView;
+  const steps = doc.stages[1]!.steps;
+  const sm = steps.findIndex((t) => stepLine(doc, t)?.role === 'starting material');
+  const reagent = steps.findIndex((t) => { const l = stepLine(doc, t); return !!l && l.role !== 'starting material' && l.materialItemId !== doc.header.productItemId; });
+  const end = retestOf(doc, [], '2026-12-02')!.on;
+
+  it('a blend of lots of another API into a new grade code: the earliest lot, with the reason', () => {
+    const r = retestOf(doc, [at1(sm, { lot: 'A-1', 'lot.expiry': '2028-11-22' }), at1(sm, { lot: 'A-2', 'lot.expiry': '2028-09-30' }), at1(sm, { lot: 'A-3', 'lot.expiry': '2028-10-31' })], '2026-12-02');
+    expect(r).toEqual({ on: '2028-09-30', lot: { lot: 'A-2', code: doc.formula.find((l) => l.role === 'starting material')!.code } });
+    expect(retestWhy(r)).toBe(`not later than the retest or expiry date (whichever first) of lot A-2 of ${r!.lot!.code} used in the batch`);
+  });
+
+  it('a reprocessing of one lot; a lot later than the retest period, or a reagent lot, changes nothing', () => {
+    expect(retestOf(doc, [at1(sm, { lot: 'A-9', 'lot.expiry': '2027-06-30' })], '2026-12-02')!.on).toBe('2027-06-30');
+    const later = retestOf(doc, [at1(sm, { lot: 'A-9', 'lot.expiry': '2099-01-31' })], '2026-12-02');
+    expect(later).toEqual({ on: end });
+    expect(retestWhy(later)).toBeUndefined();
+    expect(reagent).toBeGreaterThanOrEqual(0);
+    expect(retestOf(doc, [at1(reagent, { lot: 'R-1', 'lot.expiry': '2027-01-31' })], '2026-12-02')).toEqual({ on: end });
   });
 });

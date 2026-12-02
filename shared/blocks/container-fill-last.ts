@@ -15,7 +15,7 @@ export const containerFillLast: Block = {
     { name: 'labelChecked', label: 'Label: product, batch number, date of manufacture, retest date and storage as in the record', kind: 'yes-no' },
   ],
   settings: [
-    { name: 'nominal', label: 'Nominal fill per container', kind: 'quantity' },
+    { name: 'nominal', label: 'Nominal fill per container', kind: 'quantity', notBatch: 'container' },
     // One of the two (the master check asks for exactly one): the minimum in kg, or in % of the nominal fill.
     { name: 'minimumFill', label: 'Minimum fill of the last container (kg)', kind: 'limit', optional: true },
     { name: 'minimumPercent', label: 'Minimum fill of the last container (% of the nominal fill)', kind: 'limit', optional: true },

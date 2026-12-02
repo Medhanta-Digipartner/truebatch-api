@@ -99,15 +99,20 @@ export function searchBlocks(q: string): Block[] {
 }
 
 const QUANTITY = /^(\d+(?:\.(\d+))?)\s*(\S.*)$/;
-/** "Copy to a new batch size": typed quantities of mass or count in step settings scale with the batch size. */
+/**
+ * "Copy to a new batch size": typed quantities of mass or volume in step settings scale with the batch size. A count
+ * (drums, labels: whole units) does not, as the formula's lines in units do not (screen round S1-1: 2 drums × 15/24 became
+ * "1 units" while the line stayed 2), and nor does a setting that is not a batch quantity (notBatch: a fill per container,
+ * a tolerance).
+ */
 export function scaleDoc(doc: MasterDoc, batchSize: string): MasterDoc {
   if (doc.header.batchSize === batchSize || !/^\d+(\.\d+)?$/.test(batchSize) || !new Dec(batchSize).gt(0) || !new Dec(doc.header.batchSize).gt(0)) return { ...doc, header: { ...doc.header, batchSize } };
   const factor = new Dec(batchSize).div(doc.header.batchSize);
   const times = (x: string) => new Dec(x).times(factor).toFixed((x.split('.')[1] ?? '').length, Dec.ROUND_HALF_UP);
-  const scale = (v: SettingValue, kind: string | undefined): SettingValue => {
-    const m = typeof v === 'string' && kind === 'quantity' ? QUANTITY.exec(v.trim()) : null;
+  const scale = (v: SettingValue, s: Block['settings'][number] | undefined): SettingValue => {
+    const m = typeof v === 'string' && s?.kind === 'quantity' && !s.notBatch ? QUANTITY.exec(v.trim()) : null;
     const k = m ? kindOfUnit(m[3]) : undefined;
-    if (!m || (k !== 'mass' && k !== 'volume' && k !== 'count')) return v;
+    if (!m || (k !== 'mass' && k !== 'volume')) return v;
     return `${times(m[1]!)} ${m[3]}`;
   };
   // Quantities per batch scale; equivalents and quantities per kg of a key input follow the key input.
@@ -118,7 +123,7 @@ export function scaleDoc(doc: MasterDoc, batchSize: string): MasterDoc {
     stages: doc.stages.map((s) => ({ ...s, ...(s.produces?.expectedKg ? { produces: { ...s.produces, expectedKg: times(s.produces.expectedKg) } } : {}),
       steps: s.steps.map((t) => {
         const b = findBlock(t.block);
-        return { ...t, settings: Object.fromEntries(Object.entries(t.settings).map(([n, v]) => [n, scale(v, b?.settings.find((x) => x.name === n)?.kind)])) };
+        return { ...t, settings: Object.fromEntries(Object.entries(t.settings).map(([n, v]) => [n, scale(v, b?.settings.find((x) => x.name === n))])) };
       }) })),
   };
 }

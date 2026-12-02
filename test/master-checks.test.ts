@@ -5,6 +5,7 @@ import { evaluate } from '../shared/engine/index.js';
 import { blocking, masterChecks } from '../shared/master/checks.js';
 import { masterSchema, type MasterDoc } from '../shared/master/schema.js';
 import { placed, api, unplaced } from './engine-fixture.js';
+import { scaleDoc } from '../web/src/designer/model.js';
 // The problems, without the rooms a stage must name (TA-11): the fixtures name none.
 const checks = (d: Parameters<typeof masterChecks>[0]) => unplaced(masterChecks(d));
 
@@ -76,6 +77,30 @@ describe('master checks', () => {
     expect(ta26(withLast({ minimumFill: { high: '26.0', unit: 'kg' } }))).toEqual(['The minimum fill needs a lower limit']);
     expect(ta26((p) => { withLast({ minimumFill: { low: '5.0', unit: 'kg' } })(p); withLast({ minimumFill: { low: '5.0', unit: 'kg' } })(p); }))
       .toEqual(['Pack and label has more than one part-filled last container step: keep one']);
+  });
+
+  it('TA-26 screen round S1-1: a count typed in a step that counts a formula line in units is the line\'s count; a copy to a new batch size keeps counts and fills per container', () => {
+    const d = api();
+    d.formula.push({ key: 'drum', materialItemId: 'm-d', code: 'PM-102', name: 'HDPE drum', stage: 'pack', role: 'packing material', quantity: '2', unit: 'units' });
+    const s = (key: string, block: string, settings: object = {}) => ({ key, block: { id: block, version: 1 }, checker: true, waitForCheck: false, critical: false, flow: { kind: 'none' as const }, settings });
+    const pack = (expected: string) => ({ key: 'pack', name: 'Pack and label', kind: 'normal' as const, roomTypes: [], machineTypes: [], role: 'Packing operator', uses: [], steps: [
+      s('drums', 'container-issue', { material: { formula: 'drum' }, expected, enoughLimit: { low: '100', high: '100', unit: '%' } }),
+      { ...s('fill', 'container-fill', { nominal: '12.0 kg', tolerance: '0.5' }), flow: { kind: 'repeat-until' as const, maxRounds: 10 } },
+      { ...s('last', 'container-fill-last', { nominal: '12.0 kg', minimumFill: { low: '1.0', high: '12.0', unit: 'kg' } }), flow: { kind: 'qa-hold' as const } },
+      s('back', 'container-return', { material: { formula: 'drum' } }),
+      s('yield', 'stage-yield', { theoretical: { ref: 'drying/yield/output' }, yieldLimit: { low: '99.0', high: '100.5', unit: '%' } })] });
+    const m = (expected: string) => ({ ...d, stages: [...d.stages, pack(expected) as unknown as (typeof d.stages)[number]] });
+    const ta26 = (x: MasterDoc) => checks(x).filter((p) => p.rule === 'TA-26').map((p) => `${p.path}: ${p.message}`);
+    expect(ta26(m('2 units'))).toEqual([]);
+    expect(ta26(m('1 units'))).toEqual([`stages[${d.stages.length}].steps[0].settings.expected: Count expected: 1 units, but the formula counts 2 units of HDPE drum: make them the same`]);
+    // A copy at a smaller batch size: the kilograms scale, the drums and the nominal fill per drum do not.
+    const copy = scaleDoc(m('2 units'), String(Number(d.header.batchSize) * 15 / 24));
+    const steps = copy.stages.at(-1)!.steps;
+    expect(steps[0]!.settings.expected).toBe('2 units');
+    expect(steps[1]!.settings.nominal).toBe('12.0 kg');
+    expect(steps[2]!.settings.nominal).toBe('12.0 kg');
+    expect(copy.formula.find((l) => l.key === 'drum')!.quantity).toBe('2');
+    expect(ta26(copy)).toEqual([]);
   });
 
   it('a draft may be incomplete, but its shape is checked', () => {

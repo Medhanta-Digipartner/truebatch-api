@@ -24,8 +24,9 @@ function withStep(block: string, settings: Step['settings'], flow: Step['flow'] 
 const dryConstant = (maxChange: SettingValue) => withStep('dry-constant', { maxChange }, { kind: 'repeat-until', maxRounds: 5 });
 
 describe('a tolerance (notBatch)', () => {
-  it('is set on the largest change between rounds of drying to constant weight only', () => {
-    expect(BLOCKS.flatMap((b) => b.settings.filter((s) => s.notBatch).map((s) => `${b.id}.${s.name}: ${s.notBatch}`))).toEqual(['dry-constant.maxChange: tolerance']);
+  it('is set on the largest change between rounds of drying to constant weight only (and a fill per container is not a batch quantity either)', () => {
+    expect(BLOCKS.flatMap((b) => b.settings.filter((s) => s.notBatch).map((s) => `${b.id}.${s.name}: ${s.notBatch}`)).sort())
+      .toEqual(['container-fill-last.nominal: container', 'container-fill.nominal: container', 'dry-constant.maxChange: tolerance']);
     for (const b of BLOCKS) expect(blockProblems(b)).toEqual([]);
     const b = findBlock({ id: 'dry-constant', version: 1 })!;
     expect(blockProblems({ ...b, settings: [{ name: 'x', label: 'X', kind: 'limit', notBatch: 'tolerance' }] }).filter((p) => p.includes('not a batch')))

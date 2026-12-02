@@ -47,7 +47,7 @@ export function FormulaTable({ doc, onChange, md, masters, selected, onSelect, p
         <div className="d-section-head"><h2>Formula</h2><span className="muted small">Each material in the stage that charges it. Equivalents and quantities per kg are worked out on the stage's key input: its starting material (several lines of one material, one per lot, count together), or the intermediate it uses.</span></div>
         <div className="table-wrap">
           <table className="plain-table formula-table">
-            <thead><tr><th>Material</th><th>Stage</th><th>Role</th><th>Quantity</th><th>MW (g/mol)</th><th>Density (kg/L)</th><th>Batch quantity</th><th>Adjustment</th><th /></tr></thead>
+            <thead><tr><th>Material</th><th>Stage</th><th>Role</th><th>Quantity</th><th>Batch quantity</th><th>Adjustment</th><th>MW (g/mol)</th><th>Density (kg/L)</th><th /></tr></thead>
             <tbody>
               {lines.map((l, i) => {
                 const bad = problems.some((p) => p.path.startsWith(`formula[${i}]`) && p.level === 'error');
@@ -62,19 +62,19 @@ export function FormulaTable({ doc, onChange, md, masters, selected, onSelect, p
                         return <input aria-label={`Use of ${l.code} (line ${i + 1})`} placeholder="which use, e.g. wash" maxLength={80} value={lineUse(l.name, base)}
                           onClick={(e) => e.stopPropagation()} onChange={(e) => put(i, { ...l, name: e.target.value.trim() ? `${base} (${e.target.value})` : base })} />;
                       })()}</td>
-                    <td><select aria-label={`Stage of ${l.name}`} value={l.stage} onChange={(e) => put(i, { ...l, stage: e.target.value })}>
+                    <td><select aria-label={`Stage of ${l.name}`} title={doc.stages.find((x) => x.key === l.stage)?.name} value={l.stage} onChange={(e) => put(i, { ...l, stage: e.target.value })}>
                       {!doc.stages.some((s) => s.key === l.stage) && <option value={l.stage}>(choose)</option>}
                       {doc.stages.filter((s) => s.kind !== 'preparation' || true).map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}</select></td>
                     <td><select aria-label={`Role of ${l.name}`} value={l.role} onChange={(e) => put(i, { ...l, role: e.target.value as FormulaLine['role'] })}>
                       {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select></td>
-                    <td className="nowrap"><Decimal label={`Quantity of ${l.name}`} value={l.eq ?? l.quantity} onChange={(v) => put(i, l.eq !== undefined ? { ...l, eq: v } : { ...l, quantity: v })} />
+                    <td className="qty"><Decimal label={`Quantity of ${l.name}`} value={l.eq ?? l.quantity} onChange={(v) => put(i, l.eq !== undefined ? { ...l, eq: v } : { ...l, quantity: v })} />
                       <select aria-label={`Unit of ${l.name}`} value={how} onChange={(e) => onChange(withLineUnit({ ...doc, formula: lines.map((x, j) => (j === i ? withHow(l, e.target.value) : x)) }, l.key))}>
                         {HOW.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
                       {!['kg', 'L', 'units'].includes(how) && <span className="cell-sub">{key ? `of ${key.name}` : 'the stage has no key input'}</span>}</td>
-                    <td><Decimal label={`Molecular weight of ${l.name}`} placeholder="—" value={l.mw} onChange={(v) => put(i, opt(l, 'mw', v))} /></td>
-                    <td><Decimal label={`Density of ${l.name}`} placeholder="—" value={l.density} onChange={(v) => put(i, opt(l, 'density', v))} /></td>
                     <td className="nowrap num">{qtyText(lineQuantity(doc, [], HERE, l, false, {}))}</td>
                     <td><button type="button" className="link dark" onClick={(e) => { e.stopPropagation(); onSelect(i); }}>{adjustSummary(l.adjust)}</button></td>
+                    <td><Decimal label={`Molecular weight of ${l.name}`} placeholder="—" value={l.mw} onChange={(v) => put(i, opt(l, 'mw', v))} /></td>
+                    <td><Decimal label={`Density of ${l.name}`} placeholder="—" value={l.density} onChange={(v) => put(i, opt(l, 'density', v))} /></td>
                     <td><Order index={i} count={lines.length} what={l.name} onMove={(by) => set(move(lines, i, by))} onRemove={() => { set(lines.filter((_, j) => j !== i)); onSelect(undefined); }} /></td>
                   </tr>
                 );

@@ -15,7 +15,7 @@ export const containerFill: Block = {
     { name: 'lastContainer', label: 'This was the last container', kind: 'yes-no' },
   ],
   settings: [
-    { name: 'nominal', label: 'Nominal fill per container', kind: 'quantity' },
+    { name: 'nominal', label: 'Nominal fill per container', kind: 'quantity', notBatch: 'container' },
     { name: 'tolerance', label: 'Fill tolerance (± %)', kind: 'number' },
   ],
   calcs: [

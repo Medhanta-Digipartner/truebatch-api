@@ -173,21 +173,29 @@ export function inLotUnit(q: Q, lotUnit: string): Dec | null {
 /**
  * TA-27: the retest date, worked out, never typed: the end of the month before the date of manufacture + the master's
  * retest period (as T27's "month before"); TA-25: never later than the date (retest or expiry, whichever first) of a lot
- * of the API itself used in the batch, a blend's or a reprocessing's. The date of manufacture is the plant-time date the
- * batch's first step started; none before. As output_lot_v1 (db/migrations/0018).
+ * of the API itself or of a starting material (the key input) used in the batch, a blend's or a reprocessing's, whatever
+ * its item code (screen round S1-2: a blend of API-PCM lots into a new grade code got a fresh 36 months). The date of
+ * manufacture is the plant-time date the batch's first step started; none before. As output_lot_v1 (db/migrations/0042).
+ * `lot`: the lot whose date it is, when that comes before the retest period's end.
  */
-export function retestDate(doc: MasterDoc, steps: readonly StepView[], manufactured: string | undefined): string | undefined {
+export function retestOf(doc: MasterDoc, steps: readonly StepView[], manufactured: string | undefined): { on: string; lot?: { lot: string; code: string } } | undefined {
   if (!manufactured) return undefined;
   const [y, m] = manufactured.split('-').map(Number) as [number, number];
   const end = new Date(Date.UTC(y, m - 1 + doc.header.retestMonths, 0)).toISOString().slice(0, 10);
-  const apiLots = steps.flatMap((v) => {
+  const lots = steps.flatMap((v) => {
     const st = doc.stages[v.key.stage]?.steps[v.key.step];
     const line = st && lineOf(doc, st);
     const until = v.values['lot.expiry'];
-    return line?.materialItemId === doc.header.productItemId && typeof until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(until) ? [until] : [];
-  });
-  return [end, ...apiLots].sort()[0];
+    const counts = line && (line.materialItemId === doc.header.productItemId || line.role === 'starting material');
+    return counts && typeof until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(until) ? [{ until, lot: String(v.values.lot ?? '').trim(), code: line.code }] : [];
+  }).sort((a, b) => a.until.localeCompare(b.until));
+  const first = lots[0];
+  return first && first.until < end ? { on: first.until, lot: { lot: first.lot, code: first.code } } : { on: end };
 }
+export const retestDate = (doc: MasterDoc, steps: readonly StepView[], manufactured: string | undefined): string | undefined => retestOf(doc, steps, manufactured)?.on;
+/** TA-25 on the record: why the retest date is earlier than the retest period gives. */
+export const retestWhy = (r: ReturnType<typeof retestOf>): string | undefined =>
+  r?.lot ? `not later than the retest or expiry date (whichever first) of lot ${r.lot.lot || '—'} of ${r.lot.code} used in the batch` : undefined;
 const lineOf = (doc: MasterDoc, st: Step) => stepLine(doc, st);
 
 /**

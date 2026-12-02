@@ -64,7 +64,7 @@ export function BatchHeader({ d }: { d: BatchDetail }) {
           <span>Product <b>{h.productCode}</b></span>
           {<span>Batch size <b>{h.batchSize} kg of API</b></span>}
           <span>Master version <b>{d.master.versionNo}</b></span>
-          {d.batch.retestOn && <span>Retest date <b>{plantDate(d.batch.retestOn)}</b></span>}
+          {d.batch.retestOn && <span>Retest date <b>{plantDate(d.batch.retestOn)}</b>{d.batch.retestWhy && <small> ({d.batch.retestWhy})</small>}</span>}
           <span>Issued <b>{plainClock(d.batch.issuedAt)}</b></span>
         </div>
       </div>

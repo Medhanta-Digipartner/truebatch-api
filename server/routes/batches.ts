@@ -17,7 +17,7 @@ import { blocking, masterChecks } from '../../shared/master/checks.js';
 import type { MasterDoc } from '../../shared/master/schema.js';
 import { Dec } from '../../shared/templates/index.js';
 import {
-  ACTIONS, BATCH_ACTIONS, NOTE_ACTIONS, NOTE_EVENTS, CERTIFICATE, retestDate, DEVIATION_DONE, LINK_OF, MATERIAL_USE, batchRefusal, filedKey, inLotUnit, issuedLots, returnProblems, returnsOf, usedQuantity, usesOfLot, takenFromMms, stepLabel, stepPlace, stepTitle, handFields, isHand, batchView, doneProblems, limitedMissing, evaluate, lateItems, openSteps, parseKey, readValue, refusal, review, timers,
+  ACTIONS, BATCH_ACTIONS, NOTE_ACTIONS, NOTE_EVENTS, CERTIFICATE, retestOf, retestWhy, DEVIATION_DONE, LINK_OF, MATERIAL_USE, batchRefusal, filedKey, inLotUnit, issuedLots, returnProblems, returnsOf, usedQuantity, usesOfLot, takenFromMms, stepLabel, stepPlace, stepTitle, handFields, isHand, batchView, doneProblems, limitedMissing, evaluate, lateItems, openSteps, parseKey, readValue, refusal, review, timers,
   trainingCheck, trainingTyped, undoRefusal, outOfLimitsChange, fieldLabel, coaText, isPick, currentValues, endsTheRounds, inProcessText, keyId, labRequestId, labAsked, labTests, ipcCodes, requestRound, type Training,
   anotherClearance, clearsRoom, roomLines, roomNotCleared, roomOfValue, chargeLots, chargeLotRefusal,
   type Action, type BatchAction, type BatchEvent, type DeviationStatus, type LinkState, type Source, type StageView, type Stored, type StepEvent, type StepKey, type StepView, type Timer, type Value,
@@ -514,11 +514,12 @@ async function recordClosedStages(tx: Tx, id: number, before: readonly StageView
 }
 
 /** TA-27: the batch's date of manufacture (plant time of its first started step) and retest date. */
-function retest(l: LoadedBatch, steps: StepView[]): { manufacturedOn?: string; retestOn?: string } {
+function retest(l: LoadedBatch, steps: StepView[]): { manufacturedOn?: string; retestOn?: string; retestWhy?: string } {
   const started = l.events.filter((e) => e.kind === 'started').map((e) => e.at).sort((a, b) => a.getTime() - b.getTime())[0];
   const mfg = started?.toLocaleDateString('en-CA', { timeZone: PLANT_TZ });
-  const on = retestDate(l.doc, steps, mfg);
-  return mfg && on ? { manufacturedOn: mfg, retestOn: on } : {};
+  const r = retestOf(l.doc, steps, mfg);
+  const why = retestWhy(r);
+  return mfg && r ? { manufacturedOn: mfg, retestOn: r.on, ...(why ? { retestWhy: why } : {}) } : {};
 }
 
 export function batchRoutes(app: FastifyInstance, sql: Sql) {

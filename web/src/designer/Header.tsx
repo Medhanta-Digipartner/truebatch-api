@@ -115,7 +115,7 @@ export function NewMaster({ md, masters, copyOf, onCreated, onCancel }: {
           <label className="check route"><input type="radio" name="start" checked={start.kind === 'empty'} onChange={() => setStart({ kind: 'empty' })} />
             <span>Empty<small>No formula and no stages yet.</small></span></label>
         </fieldset>
-        {scaled && <p className="notice small">Copy to a new batch size: {source!.header.batchSize} → {header.batchSize} kg. Quantities per batch scale; equivalents and quantities per kg of a key input stay.</p>}
+        {scaled && <p className="notice small">Copy to a new batch size: {source!.header.batchSize} → {header.batchSize} kg. Quantities per batch scale; equivalents, quantities per kg of a key input, counts (drums, labels) and fills per container stay.</p>}
         {error && <p className="error">{error}</p>}
         <div className="actions">
           <button type="button" onClick={onCancel}>Cancel</button>

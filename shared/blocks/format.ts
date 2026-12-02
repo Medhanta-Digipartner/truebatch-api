@@ -49,7 +49,9 @@ export const settingSchema = z.object({
   optional: z.boolean().optional(),
   // quantity: 'tolerance', a small difference (the largest change between rounds of drying to constant weight): typed
   // only, so never a formula line (its batch quantity), the batch size or an earlier step (checks.ts; Tablets round 31).
-  notBatch: z.enum(['tolerance']).optional(),
+  // 'container': a quantity per container (the nominal fill of a drum), not per batch. Neither scales when a master is
+  // copied to a new batch size (screen round S1-1).
+  notBatch: z.enum(['tolerance', 'container']).optional(),
 }).strict();
 
 export const calcSchema = z.object({
