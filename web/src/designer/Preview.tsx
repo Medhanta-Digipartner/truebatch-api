@@ -2,7 +2,7 @@
 // quantities, the compensated fillers and the theoretical yields, all from the templates library. Nothing is saved.
 import { Fragment, useMemo, useState } from 'react';
 import { findBlock } from '../../../shared/blocks/index.js';
-import { evaluate } from '../../../shared/engine/index.js';
+import { evaluate, headerValue } from '../../../shared/engine/index.js';
 import { masterSchema, type MasterDoc } from '../../../shared/master/schema.js';
 import { dispensing, type LotValues } from './example.js';
 import { settingText } from './sentences.js';
@@ -27,6 +27,10 @@ export function Preview({ doc: raw }: { doc: MasterDoc }) {
   const yields = doc.stages.flatMap((s, si) => s.steps.flatMap((t, ti) => {
     if (findBlock(t.block)?.gmp !== 'yield') return [];
     const v = t.settings.theoretical;
+    // Screen round 2 Dec 2026 (D3): a header value (the batch size) shows its value with its name.
+    if (v && typeof v === 'object' && 'header' in v) {
+      return [{ stage: s.name, text: `${grouped(headerValue(doc, v.header))}, ${settingText(doc, v)}`, ok: true }];
+    }
     const r = v && typeof v === 'object' && !('ref' in v) ? evaluate(doc, [], { stage: si, sub: 1, step: ti, round: 1 }, {}).theoretical : undefined;
     return [{ stage: s.name, text: r ? (r.ok ? grouped(r.shown) : r.message) : v === undefined ? 'not set' : `${settingText(doc, v)}${typeof v === 'object' && 'ref' in v ? ' (known during the batch)' : ''}`, ok: !r || r.ok }];
   }));

@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '../api.js';
 import { createMaster, getVersion, STATE_LABEL, type MasterData, type MasterRow } from '../api-designer.js';
 import { masterSchema, type MasterDoc } from '../../../shared/master/schema.js';
-import { dispensingRoomChoices, scaleDoc } from './model.js';
+import { COPIED_HEADER, copiedHeader, dispensingRoomChoices, scaleDoc } from './model.js';
 import { SKELETON_LIST, skeletonStages } from './skeletons.js';
 import { ChipSet, Decimal, Picker } from './ui.js';
 
@@ -64,11 +64,15 @@ export function NewMaster({ md, masters, copyOf, onCreated, onCancel }: {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (start.kind !== 'copy') return setSource(null);
+    // The values of the master picked (again on every pick; one it leaves empty stays empty). A slower answer for a
+    // master picked before is dropped.
+    let current = true;
     void getVersion(start.versionId).then((v) => {
+      if (!current) return;
       setSource(v.doc);
-      setHeader((h) => ({ ...h, batchSize: h.batchSize || v.doc.header.batchSize, retestMonths: h.retestMonths || v.doc.header.retestMonths,
-        ...(v.doc.header.mw && !h.mw ? { mw: v.doc.header.mw } : {}) }));
+      setHeader((h) => copiedHeader(h, v.doc.header, COPIED_HEADER));
     });
+    return () => { current = false; };
   }, [start.kind === 'copy' ? start.versionId : 0]);
 
   const submit = async (e: FormEvent) => {

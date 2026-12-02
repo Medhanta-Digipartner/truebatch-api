@@ -123,6 +123,29 @@ export function scaleDoc(doc: MasterDoc, batchSize: string): MasterDoc {
   };
 }
 
+/**
+ * Screen round 2 Dec 2026 (B1): a copy takes these header values from the master PICKED to copy, again on every pick;
+ * a value the picked master leaves empty stays empty (nothing is left over from the master picked before).
+ */
+export function copiedHeader<H extends object>(header: H, source: H, keys: readonly (keyof H)[]): H {
+  const out = { ...header };
+  for (const k of keys) {
+    if (source[k] === undefined) delete out[k];
+    else out[k] = source[k];
+  }
+  return out;
+}
+export const COPIED_HEADER = ['batchSize', 'retestMonths', 'mw'] as const satisfies readonly (keyof MasterDoc['header'])[];
+
+/**
+ * Screen round 2 Dec 2026 (B2): removing a stage also removes it from every other stage's "uses the intermediate of"
+ * (a stale entry blocked the master check and no screen could clear it).
+ */
+export function withoutStage(stages: readonly Stage[], i: number): Stage[] {
+  const gone = stages[i]?.key;
+  return stages.filter((_, j) => j !== i).map((s) => (gone !== undefined && s.uses.includes(gone) ? { ...s, uses: s.uses.filter((k) => k !== gone) } : s));
+}
+
 /** Where a master-check path points: the tab and the item to select. */
 export interface Place { tab: 'header' | 'formula' | 'process'; line?: number; stage?: number; step?: number }
 export function placeOf(path: string): Place {
