@@ -8,7 +8,7 @@ import { keyInput, lineQuantity } from '../../../shared/engine/index.js';
 import { lineUse, ROLES, sharedMaterial, type FormulaLine, type MasterDoc, type Step } from '../../../shared/master/schema.js';
 import { lineUnit, UNIT_STEPS } from '../../../shared/master/kinds.js';
 import { AnswerBox, type OnAnswer } from './CheckPanel.js';
-import { move, newKey, qtyText, removedWords, withoutLine } from './model.js';
+import { move, newKey, qtyText, stageWords, withoutLine } from './model.js';
 import { Decimal, Order, Picker } from './ui.js';
 
 type Adjust = NonNullable<FormulaLine['adjust']>;
@@ -64,9 +64,11 @@ export function FormulaTable({ doc, onChange, md, masters, selected, onSelect, p
                         return <input aria-label={`Use of ${l.code} (line ${i + 1})`} placeholder="which use, e.g. wash" maxLength={80} value={lineUse(l.name, base)}
                           onClick={(e) => e.stopPropagation()} onChange={(e) => put(i, { ...l, name: e.target.value.trim() ? `${base} (${e.target.value})` : base })} />;
                       })()}</td>
-                    <td><select aria-label={`Stage of ${l.name}`} title={doc.stages.find((x) => x.key === l.stage)?.name} value={l.stage} onChange={(e) => put(i, { ...l, stage: e.target.value })}>
+                    <td><select aria-label={`Stage of ${l.name}`} title={l.stage ? stageWords(doc, l.stage) : undefined}
+                      // Screen round part 3 (D6): a removed stage's name and "(removed)" show whole; the hover names it too.
+                      style={doc.stages.some((s) => s.key === l.stage) ? undefined : { maxWidth: 'none' }} value={l.stage} onChange={(e) => put(i, { ...l, stage: e.target.value })}>
                       {/* Fix S5: a stage no longer in the master shows as "key (removed)", so the author picks the line's stage. */}
-                      {!doc.stages.some((s) => s.key === l.stage) && <option value={l.stage}>{l.stage ? removedWords(l.stage) : '(choose)'}</option>}
+                      {!doc.stages.some((s) => s.key === l.stage) && <option value={l.stage}>{l.stage ? stageWords(doc, l.stage) : '(choose)'}</option>}
                       {doc.stages.filter((s) => s.kind !== 'preparation' || true).map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}</select>
                       <select aria-label={`Role of ${l.name}`} value={l.role} onChange={(e) => put(i, { ...l, role: e.target.value as FormulaLine['role'] })}>
                       {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select></td>

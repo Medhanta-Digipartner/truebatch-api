@@ -8,7 +8,7 @@ import { SignDialog } from '../components/SignDialog.js';
 import { useLinked } from '../api-floor.js';
 import type { MasterDoc } from '../../../shared/master/schema.js';
 import { describeMaster, diffMasters, type DiffSection, type Units } from './describe.js';
-import { placeLabel } from './model.js';
+import { grouped, placeLabel } from './model.js';
 
 const EVENT_TEXT: Record<MasterEvent['kind'], string> = { submitted: 'Sent for review', passed: 'Checked (passed)', returned: 'Returned to the author', approved: 'Approved by QA', effective: 'Made effective', retired: 'Retired', deleted: 'Deleted' };
 const SIGNED: Partial<Record<ReviewAction, { meaning: string; what: string }>> = {
@@ -110,7 +110,7 @@ export function Review({ me, version, doc, blocked, onChanged, onGo, onDeleted }
             await done();
           }}>
           <div className="signbox">
-            <p><b>{doc.header.productCode} {doc.header.productName}</b>, version {version.versionNo}, {doc.header.batchSize} kg of API</p>
+            <p><b>{doc.header.productCode} {doc.header.productName}</b>, {signedVersionText(doc, version.versionNo)}</p>
             {doing === 'approve' && <p>Change control number: <b>{cc}</b></p>}
           </div>
         </SignDialog>
@@ -188,3 +188,6 @@ function Comments({ me, doc, data, versionId, onAdded, onGo }: { me: Me; doc: Ma
     </div>
   );
 }
+
+/** Screen round part 3 (D7): what the sign dialogs name, with the batch size grouped as on the page ("12,500 kg of API"). */
+export const signedVersionText = (doc: MasterDoc, versionNo: number) => `version ${versionNo}, ${grouped(doc.header.batchSize)} kg of API`;

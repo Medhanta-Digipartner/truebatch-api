@@ -2,10 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import type { Sql, Tx } from './db.js';
 import { loadBatch, type LoadedBatch } from './routes/batches.js';
 import { findBlock } from '../shared/blocks/index.js';
-import type { MasterDoc } from '../shared/master/schema.js';
+import type { MasterDoc, Step } from '../shared/master/schema.js';
 import { afterUndo, counts, lineKeyOf, lineKeys, pickWords, requirements, standingPick, taken, targetOfLot, WEIGHED, weighedLine, type Dispense, type LotPick, type Requirement, type Taken } from '../shared/engine/dispense.js';
 import { dispensingRooms, machineRefusal } from '../shared/engine/picks.js';
-import { evaluate, isHand, openSteps, sinceUndo, type Source, type StepKey, type StepView, type Value } from '../shared/engine/index.js';
+import { evaluate, isHand, keyInputCharged, openSteps, sinceUndo, type Source, type StepKey, type StepView, type Value } from '../shared/engine/index.js';
 import { pullLot } from './pull.js';
 import { audit } from './audit.js';
 
@@ -52,12 +52,24 @@ export async function refreshRequirements(tx: Tx | Sql, l: LoadedBatch, app?: Fa
   return added;
 }
 
+/**
+ * Screen round part 3 (2 Dec 2026, port of the Tablets fix): whether a weighing step's target is known now, as the
+ * requirement publishes it (a target per kg or by equivalents of a key input not charged yet is not). MMS lets the
+ * stores pick the lot of any line without a target, so such a pick is taken as well.
+ */
+const targetKnown = (l: LoadedBatch, v: StepView, st: Step) => {
+  const line = weighedLine(l.doc, st);
+  const key = line && keyInputCharged(l.doc, l.events, v.key, line);
+  return !(key && !key.charged) && !!evaluate(l.doc, l.events, v.key, v.values)[WEIGHED[st.block.id]!]?.ok;
+};
+
 /** The pick a step's lot was recorded from (takePicks, or the same lot recorded while the pick stood), if it was. */
 const pickOf = (v: StepView) => { const s = v.source.lot; return s && !isHand(s) && s.from === 'mms' && s.ref ? s.ref : null; };
 
 /**
  * Dispensing ahead (TrueBatch Tablets, 1 Dec 2026, ported): MMS picks the lot of a line before the batch record has one
- * (report.dispense_lot_pick_v1). For a weigh step whose target depends on its lot (targetOfLot), not signed since it
+ * (report.dispense_lot_pick_v1). For a weigh step whose target depends on its lot (targetOfLot), or whose target is not
+ * known yet (screen round part 3: MMS offers the pick for any line without a target), not signed since it
  * was last undone and applicable, with NO lot recorded yet, MMS's standing pick of the line is recorded in the batch
  * record, by the server (one insert-only value event without a person: the lot with its certificate values, read from
  * MMS as any lot is, pullLot, its source "Lot … picked in MMS by … at …" with the pick's id), so the target is worked out
@@ -70,8 +82,8 @@ export async function takePicks(app: FastifyInstance, tx: Tx | Sql, l: LoadedBat
   const keys = lineKeys(l.doc);
   const open = openSteps(l.doc, l.events, l.now).steps.filter((v) => {
     const st = l.doc.stages[v.key.stage]?.steps[v.key.step];
-    return !!st && !!keys.get(v.id) && targetOfLot(l.doc, st) && v.state !== 'not_applicable' && !sinceUndo(v.events).some((e) => e.kind === 'done')
-      && (typeof v.values.lot !== 'string' || !!pickOf(v));
+    return !!st && !!keys.get(v.id) && v.state !== 'not_applicable' && !sinceUndo(v.events).some((e) => e.kind === 'done')
+      && (typeof v.values.lot !== 'string' || !!pickOf(v)) && (targetOfLot(l.doc, st) || !!pickOf(v) || !targetKnown(l, v, st));
   });
   if (!open.length) return { added: 0, reasons };
   const r = await app.links.mms.lotPicks(l.batch.batchNo, app.product.id);
@@ -107,7 +119,8 @@ export async function takePicks(app: FastifyInstance, tx: Tx | Sql, l: LoadedBat
 /** The pick MMS has standing for a weighing step's line now, for a lot recorded here; null: none (or not known). */
 export async function standingPickOf(app: FastifyInstance, doc: MasterDoc, key: StepKey, batchNo: string): Promise<LotPick | null> {
   const st = doc.stages[key.stage]?.steps[key.step];
-  const lineKey = st && WEIGHED[st.block.id] && targetOfLot(doc, st) ? lineKeyOf(doc, key) : undefined;
+  // Screen round part 3: any weighing line MMS may have picked a lot for (not only a target of the lot).
+  const lineKey = st && WEIGHED[st.block.id] ? lineKeyOf(doc, key) : undefined;
   if (!lineKey || !batchNo) return null;
   const r = await app.links.mms.lotPicks(batchNo, app.product.id);
   return r.state === 'ok' && r.value !== 'none' ? standingPick(r.value, lineKey) ?? null : null;

@@ -9,7 +9,7 @@ import type { Kind } from '../../../shared/templates/index.js';
 import { lineKind } from '../../../shared/master/kinds.js';
 import { HEADER_VALUES, materialLines, type Limit, type MasterDoc, type SettingValue, type Step } from '../../../shared/master/schema.js';
 import { usedFields, verdictless, workedExample } from './example.js';
-import { earlierRefs, lineWords, refWords, removedWords, HEADER_LABEL, kindOfUnit, neededKind, unitLabel, unitOptions, unitsOf, limitChange } from './model.js';
+import { earlierRefs, goneWords, lineWords, refWords, HEADER_LABEL, kindOfUnit, neededKind, unitLabel, unitOptions, unitsOf, limitChange } from './model.js';
 import { lower, sentence, slotsOf, type Part } from './sentences.js';
 import { Decimal } from './ui.js';
 import { api } from '../api.js';
@@ -113,7 +113,7 @@ export function StepSettings({ doc, si, ti, onChange }: { doc: MasterDoc; si: nu
             onChange={(v) => opt('onlyIf', v ? { header: 'batchSize', limit: { high: v, unit: 'kg' } } : undefined)} /></label>
           <label>Order-critical: must come after<select value={step.orderAfter ?? ''} onChange={(e) => opt('orderAfter', e.target.value || undefined)}>
             <option value="">(not order-critical)</option>{doc.stages[si]!.steps.map((t, j) => t.key !== step.key && <option key={t.key} value={t.key}>{j + 1}. {stepTitle(doc, t)}</option>)}
-            {step.orderAfter && !doc.stages[si]!.steps.some((t) => t.key === step.orderAfter && t.key !== step.key) && <option value={step.orderAfter}>{removedWords(step.orderAfter)}</option>}</select></label>
+            {step.orderAfter && !doc.stages[si]!.steps.some((t) => t.key === step.orderAfter && t.key !== step.key) && <option value={step.orderAfter}>{goneWords(doc, 'step', `${doc.stages[si]!.key}/${step.orderAfter}`)}</option>}</select></label>
         </div>
       </details>
     </div>
@@ -188,7 +188,7 @@ function Slot({ doc, si, ti, block, settings, name, onChange }: {
     return <select className={cls} aria-label={s.label} value={typeof v === 'object' && 'formula' in v ? v.formula : ''} onChange={(e) => onChange(e.target.value ? { formula: e.target.value } : undefined)}>
       <option value="">(choose a material)</option>{materialLines(doc).map((l) => <option key={l.key} value={l.key}>{l.code} {l.name}</option>)}
       {/* Fix S5: a material no longer in the master stays shown, so the author picks another one (or removes the step). */}
-      {typeof v === 'object' && 'formula' in v && !materialLines(doc).some((l) => l.key === v.formula) && <option value={v.formula}>{removedWords(v.formula)}</option>}</select>;
+      {typeof v === 'object' && 'formula' in v && !materialLines(doc).some((l) => l.key === v.formula) && <option value={v.formula}>{lineWords(doc, v.formula)}</option>}</select>;
   }
   if (s.kind === 'limit') {
     const field = block.fields.find((f) => f.kind === 'number' && f.unit && !f.unit.startsWith('$') && kindOfUnit(f.unit) === kind);
@@ -243,7 +243,7 @@ function QuantitySource({ doc, si, ti, label, kind, value, onChange, missing, ty
   const offered = new Set([...doc.formula.filter((l) => fits(lineKind(l))).flatMap((l) => [`f:${l.key}`, ...(l.adjust ? [`fa:${l.key}`] : [])]),
     ...HEADER_VALUES.filter((h) => fits(HEADER_LABEL[h].kind)).map((h) => `h:${h}`), ...(fits('mass') ? ['m:'] : []), ...refs.map((r) => `r:${r.ref}`)]);
   const stale = value === undefined || typeof value === 'string' || 'unit' in value || offered.has(code) ? undefined
-    : 'formula' in value ? (doc.formula.some((l) => l.key === value.formula) ? `${lineWords(doc, value.formula)}${value.adjusted ? ', adjusted for the lot' : ''} (not a choice here)` : removedWords(value.formula))
+    : 'formula' in value ? (doc.formula.some((l) => l.key === value.formula) ? `${lineWords(doc, value.formula)}${value.adjusted ? ', adjusted for the lot' : ''} (not a choice here)` : lineWords(doc, value.formula))
     : 'header' in value ? `${HEADER_LABEL[value.header].label} (not a choice here)` : 'ref' in value ? staleRef(doc, value.ref) : 'the molar theoretical yield (not a choice here)';
   return (
     <span className={missing ? 'quantity missing' : 'quantity'}>

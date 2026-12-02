@@ -170,6 +170,7 @@ export const COPIED_HEADER = ['batchSize', 'retestMonths', 'mw'] as const satisf
 
 // Removing a line, stage or step with the references to it, and the words for a key (fix S5, 2 Dec 2026; the stage's
 // "uses" since screen round 2 Dec, B2): one place, shared/master/refs.ts.
+export { goneWords } from '../../../shared/master/schema.js';
 export { lineWords, refWords, removedWords, stageWords, stepWords, withoutLine, withoutStage, withoutStep } from '../../../shared/master/refs.js';
 
 /** Where a master-check path points: the tab and the item to select. */

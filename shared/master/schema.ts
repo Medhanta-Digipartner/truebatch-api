@@ -163,9 +163,17 @@ export const masterSchema = z.object({
   formula: z.array(lineSchema).max(100),
   stages: z.array(stageSchema).max(50),
   answers: z.record(z.string().max(120), answerSchema).optional(),
+  // Screen round part 3 (D8, port of the Tablets fix): the names of removed formula lines, stages and steps
+  // ("line:<key>", "stage:<key>", "step:<stage>/<step>"), kept when they are removed, so a reference left to one is
+  // named, not keyed.
+  removed: z.record(z.string().max(90), z.string().max(300)).optional(),
 }).strict();
 
 export type MasterDoc = z.infer<typeof masterSchema>;
+
+/** A removed item in words: its name when the draft kept it (D8), else its key; then "(removed)". */
+export const goneWords = (doc: Pick<MasterDoc, 'removed'> | undefined, kind: 'line' | 'stage' | 'step', key: string): string =>
+  `${doc?.removed?.[`${kind}:${key}`] ?? key.split('/').at(-1)} (removed)`;
 export type Stage = z.infer<typeof stageSchema>;
 export type Step = z.infer<typeof stepSchema>;
 export type FormulaLine = z.infer<typeof lineSchema>;

@@ -37,9 +37,9 @@ describe('fix S5: references by key', () => {
     const { si, ti } = at(out, 'step1', 'weigh-amine');
     expect(out.stages[si]!.steps[ti]!.settings.target).toEqual({ formula: 'amine', adjusted: true });
     const m = messages(out).join('\n');
-    expect(m).toMatch(/amine \(removed\) is no longer in the formula: pick another (quantity|material)/);
+    expect(m).toMatch(/Exampline \(removed\) is no longer in the formula: pick another (quantity|material)/);
     expect(m).not.toMatch(/No formula line/);
-    expect(stepTitle(out, out.stages[si]!.steps[ti]!)).toMatch(/amine \(removed\)$/);
+    expect(stepTitle(out, out.stages[si]!.steps[ti]!)).toMatch(/Exampline \(removed\)$/);
   });
 
   it('removing a stage clears the other stages\' "uses" and its answers; its lines stay, their stage shown as removed to re-pick', () => {
@@ -51,9 +51,9 @@ describe('fix S5: references by key', () => {
     expect(out.formula.filter((l) => l.stage === 'salt').map((l) => l.key)).toEqual(['hcl', 'ipa']);
     const m = messages(out).join('\n');
     expect(m).not.toMatch(/is not an earlier stage/);
-    expect(m).toContain('Hydrochloric acid 35 % is charged in salt (removed), no longer a stage of this master: pick its stage');
+    expect(m).toContain('Hydrochloric acid 35 % is charged in Step 2: salt formation (removed), no longer a stage of this master: pick its stage');
     const html = renderToStaticMarkup(createElement(FormulaTable, { doc: out, onChange: () => {}, md, masters: [], onSelect: () => {}, problems: [] }));
-    expect(html).toMatch(/<option value="salt" selected="">salt \(removed\)<\/option>/);
+    expect(html).toMatch(/<option value="salt" selected="">Step 2: salt formation \(removed\)<\/option>/);
   });
 
   it('removing a step clears an order rule that names it and its answers; a later step that reads it is named', () => {
@@ -65,20 +65,20 @@ describe('fix S5: references by key', () => {
     expect(out.stages[si]!.steps.find((t) => t.key === 'dry')!.orderAfter).toBeUndefined();
     expect(out.answers).toBeUndefined();
     const gone = withoutStep(out, si, at(out, 'step1', 'yield').ti);
-    expect(messages(gone).join('\n')).toContain('Step 1: condensation › yield (removed) › output is no longer in the master: pick another value');
+    expect(messages(gone).join('\n')).toContain('Step 1: condensation › Stage yield (removed) › output is no longer in the master: pick another value');
     // The stale value shows in the step settings, named, so it can be re-pointed.
     const y = at(gone, 'salt', 'yield');
     expect(renderToStaticMarkup(createElement(StepSettings, { doc: gone, si: y.si, ti: y.ti, onChange: () => {} })))
-      .toContain('Step 1: condensation › yield (removed) › output</option>');
+      .toContain('Step 1: condensation › Stage yield (removed) › output</option>');
   });
 
   it('a removed material shows in the step settings as "(removed)", so it can be re-pointed', () => {
     const d = api();
     const out = withoutLine(d, d.formula.findIndex((l) => l.key === 'ksm'));
     const c = at(out, 'step1', 'charge-ksm');
-    expect(renderToStaticMarkup(createElement(StepSettings, { doc: out, si: c.si, ti: c.ti, onChange: () => {} }))).toMatch(/<option value="ksm" selected="">ksm \(removed\)<\/option>/);
+    expect(renderToStaticMarkup(createElement(StepSettings, { doc: out, si: c.si, ti: c.ti, onChange: () => {} }))).toMatch(/<option value="ksm" selected="">Examplol acid \(removed\)<\/option>/);
     const w = at(out, 'step1', 'weigh-ksm');
-    expect(renderToStaticMarkup(createElement(StepSettings, { doc: out, si: w.si, ti: w.ti, onChange: () => {} }))).toMatch(/<option value="fa:ksm" selected="">ksm \(removed\)<\/option>/);
+    expect(renderToStaticMarkup(createElement(StepSettings, { doc: out, si: w.si, ti: w.ti, onChange: () => {} }))).toMatch(/<option value="fa:ksm" selected="">Examplol acid \(removed\)<\/option>/);
   });
 
   it('D5: messages name steps and materials, never a key; an answer given to the earlier wording still counts', () => {

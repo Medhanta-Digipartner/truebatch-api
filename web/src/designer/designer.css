@@ -205,6 +205,8 @@ td.num { display: table-cell; max-width: none; }
 /* Fix S6 (D1, 1366 px): the role under the stage, the unit no wider than its words need, room for "which use". */
 .formula-table td select[aria-label^='Role'] { display: block; margin-top: 4px; }
 .formula-table td.qty select { max-width: 9em; }
+/* Screen round part 3 (D6, 1366 px): the unit shows its longest choice whole ("kg per kg of key input" needs about 186 px). */
+.formula-table td.qty select { max-width: none; min-width: 13.75em; }
 .formula-table td.qty select { display: block; margin-top: 4px; }
 .formula-table td:first-child { min-width: 12.5em; }
 .formula-table td:first-child input { width: 100%; }

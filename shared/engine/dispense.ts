@@ -114,7 +114,10 @@ export function requirements(doc: MasterDoc, events: readonly StepEvent[], now: 
     const keyWait = !!key && !key.charged;
     const r = v.state === 'not_applicable' || (ofLot && !lot) || keyWait ? undefined : evaluate(doc, events, v.key, v.values)[WEIGHED[st.block.id]!];
     const nominal = !r?.ok && v.state !== 'not_applicable' ? lineQuantity(doc, [], v.key, line, false, {}) : undefined;
-    const reason = r?.ok ? null : targetReason(doc, st, v.state === 'not_applicable', ofLot && !lot, keyWait ? key!.name : null);
+    const why = r?.ok ? null : targetReason(doc, st, v.state === 'not_applicable', ofLot && !lot, keyWait ? key!.name : null);
+    // Screen round part 3 (2 Dec 2026, port of the Tablets fix): a lot recorded while the target is not known (a target
+    // not of the lot) is named, so MMS sees that the batch record has the lot.
+    const reason = why !== null && lot && !ofLot && v.state !== 'not_applicable' ? `lot ${lot} recorded in the batch record; ${why}` : why;
     const tolerance = typeof st.settings.tolerance === 'string' && /^\d+(\.\d+)?$/.test(st.settings.tolerance.trim()) ? st.settings.tolerance.trim() : null;
     return [{ key: v.key, lineKey, stepKey: v.id, stepName: stepPlace(doc, v.key), materialCode: line.code, materialMasterId: line.materialItemId, role: ROLE_OF[line.role] ?? 'excipient',
       // Loop round 3 (1 Dec 2026: 101.415 g sent as 0.1014 kg, shown in MMS as 101.40 g): the target as worked out (12

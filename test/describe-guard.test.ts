@@ -162,6 +162,8 @@ function fullApi(): MasterDoc {
   doc.stages[3]!.steps.find((t) => t.key === 'yield')!.settings.theoretical = { ref: 'salt/yield/output' };
   const q = masterChecks(doc).find((p) => p.question?.key === 'order/step1/check-all')!;
   doc.answers = { 'order/step1/check-all': { about: q.message, choice: q.question!.options[0]!, reason: 'The new order was checked.' } };
+  // Screen round part 3 (D8): the name of a removed line, kept.
+  doc.removed = { 'line:old-ksm': 'Oldol acid' };
   return masterSchema.parse(doc);
 }
 

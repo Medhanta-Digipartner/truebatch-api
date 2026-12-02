@@ -2,7 +2,7 @@
 // changes view against the previous version. Each line has a key, so two versions can be compared line by line.
 import { findBlock } from '../../../shared/blocks/index.js';
 import { masterChecks } from '../../../shared/master/checks.js';
-import { masterSchema, materialLines, type FormulaLine, type MasterDoc, type Stage, type Step } from '../../../shared/master/schema.js';
+import { goneWords, masterSchema, materialLines, type FormulaLine, type MasterDoc, type Stage, type Step } from '../../../shared/master/schema.js';
 import { unitName } from '../../../shared/engine/stock.js';
 import { formulaText } from '../../../shared/engine/values.js';
 import { stepTitle } from '../../../shared/engine/batch.js';
@@ -34,7 +34,7 @@ const holdText = (h: number | undefined) => (h === undefined ? '(not set)' : `${
 
 function stageText(doc: MasterDoc, s: Stage): string {
   const kind = s.kind === 'preparation' ? 'A preparation' : s.kind === 'sub-batch' ? `Done in ${s.count ?? '?'} sub-batches` : 'A stage';
-  const uses = s.uses.map((k) => doc.stages.find((x) => x.key === k)).map((x, n) => (x ? `${x.produces?.name ?? x.name} from ${x.name}` : `${s.uses[n]} (removed)`));
+  const uses = s.uses.map((k) => doc.stages.find((x) => x.key === k)).map((x, n) => (x ? `${x.produces?.name ?? x.name} from ${x.name}` : goneWords(doc, 'stage', s.uses[n]!)));
   return [`${kind}, the responsibility of the ${s.role || '(role not set)'}.`,
     `Machine types: ${s.machineTypes.join(', ') || 'any'}. Rooms: ${s.roomTypes.join(', ') || 'any'}.`,
     uses.length ? `Uses ${uses.join(' and ')}.` : '',
@@ -74,7 +74,7 @@ export function stepText(doc: MasterDoc, t: Step, j: number, units?: Units): str
     t.critical ? 'Critical step.' : '', t.minMinutes ? `Takes at least ${t.minMinutes} minutes.` : '', flow, every,
     t.everyMinutesLater ? `After ${t.everyMinutesLater.afterMinutes} minutes, a round every ${t.everyMinutesLater.everyMinutes} minutes.` : '',
     t.onlyIf ? `Done only when the batch size is ${limitText(t.onlyIf.limit)}; otherwise left out.` : '',
-    t.orderAfter ? `Order-critical: after step ${after < 0 ? `${t.orderAfter} (removed)` : `${after + 1}. ${stepTitle(doc, steps[after]!)}`}.` : ''].filter(Boolean).join(' ');
+    t.orderAfter ? `Order-critical: after step ${after < 0 ? goneWords(doc, 'step', `${doc.stages.find((x) => x.steps.includes(t))?.key ?? ''}/${t.orderAfter}`) : `${after + 1}. ${stepTitle(doc, steps[after]!)}`}.` : ''].filter(Boolean).join(' ');
 }
 
 /**
@@ -86,7 +86,7 @@ export function describeMaster(doc: MasterDoc, units?: Units, { items = false } 
   const top: Section[] = [
     { key: 'header', title: 'Header', lines: [
       { key: 'product', text: `API ${h.productCode}, ${h.productName}${h.mw ? `; molecular weight as isolated ${h.mw} g/mol` : ''}.` },
-      { key: 'batch', text: `Batch size ${h.batchSize} kg of API expected.` },
+      { key: 'batch', text: `Batch size ${grouped(h.batchSize)} kg of API expected.` },
       { key: 'retest', text: `Retest period ${h.retestMonths} months from the date of manufacture.` },
       ...(h.intermediate ? [{ key: 'intermediate', text: 'Makes an intermediate that goes to stores.' }] : []),
       ...(h.dispensingRooms?.length ? [{ key: 'dispensing', text: `Weighed in the dispensing rooms ${h.dispensingRooms.join(', ')}.` }] : []),
@@ -107,6 +107,9 @@ export function describeMaster(doc: MasterDoc, units?: Units, { items = false } 
       // Fix S6 (TA-25): the answer why a finished API's retest date does not carry (the question needs the other masters).
       ...doc.formula.flatMap((l) => { const a = !l.carriesRetest && doc.answers?.[`finished-api/${l.key}`];
         return a ? [{ key: `finished-api/${l.key}`, text: `Formula › ${l.name}: ${a.about} Answered: ${a.choice}${a.reason ? `. Reason: ${a.reason}` : ''}.` }] : []; })] }].filter((s) => s.lines.length),
+    // Screen round part 3 (D8): the names kept for removed items, which messages about a reference left to one use.
+    ...(doc.removed && Object.keys(doc.removed).length ? [{ key: 'removed', title: 'Removed items (names kept for the messages)', lines: Object.entries(doc.removed)
+      .map(([k, name]) => ({ key: k, text: `${k.startsWith('line:') ? 'Material' : k.startsWith('stage:') ? 'Stage' : 'Step'} removed: ${name}.` })) }] : []),
     ...(items ? [{ key: 'items', title: 'Master data items', lines: [
       { key: 'product', text: `API ${h.productCode}: master data item ${h.productItemId}.` },
       ...doc.formula.flatMap((l) => [{ key: `formula:${l.key}`, text: `${l.name} (${l.code}): master data item ${l.materialItemId}.` },

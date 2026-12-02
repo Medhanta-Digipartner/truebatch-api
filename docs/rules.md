@@ -60,6 +60,8 @@ rules to the table above. Each safety rule refuses with a plain-English message.
     cannot be kept, and a deviation is needed.
   - **Potency units are never a mass.** IU, CFU and activity units never convert to a mass. They become a weight
     only through the lot's content per gram (T18).
+  - **An adjusted line is weighed adjusted.** A weighing of a line adjusted for the lot (assay, content, salt factor or
+    overage) whose target is the plain batch quantity is refused by the master check (pick "…, adjusted for the lot").
 - **TA-14 (in-process checks against the master's limits):**
   - **No weight-variation method for coated tablets other than film-coated (T14).** Uniformity of dosage units by
     weight variation is refused for sugar-coated and other coated tablets. It is also refused below 25 mg or 25 %

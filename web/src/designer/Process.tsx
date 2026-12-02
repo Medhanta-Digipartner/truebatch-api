@@ -170,7 +170,7 @@ function StageForm({ doc, si, stage, onChange, roles, machineTypes, md }: {
           ))}
           {stale.map((k) => (
             <label key={`stale-${k}`} className="check"><input type="checkbox" checked onChange={() => onChange({ ...stage, uses: stage.uses.filter((x) => x !== k) })} />
-              {doc.stages.find((s) => s.key === k)?.name ?? k} <span className="error small">(not an earlier stage with an intermediate: untick it)</span></label>
+              {doc.stages.find((s) => s.key === k)?.name ?? doc.removed?.[`stage:${k}`] ?? k} <span className="error small">(not an earlier stage with an intermediate: untick it)</span></label>
           ))}
         </fieldset>
       )}

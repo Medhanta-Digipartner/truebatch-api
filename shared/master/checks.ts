@@ -7,11 +7,11 @@
 import { findBlock, type Block } from '../blocks/index.js';
 import { Dec, c1WithinLimits, findUnit, t11SaltFactor } from '../templates/index.js';
 import { evaluate, keyInput, lineQuantity, molarTheoretical } from '../engine/values.js';
-import { materialLines, type Answer, type Limit, type MasterDoc, type SettingValue } from './schema.js';
+import { materialLines, type Answer, type FormulaLine, type Limit, type MasterDoc, type SettingValue } from './schema.js';
 import { lineKind, lineUnit, UNIT_STEPS, neededKind, unitKindProblem, what as kindWords } from './kinds.js';
 import { isBalance } from '../engine/picks.js';
 import { ipcCodes } from '../engine/lims.js';
-import { lineWords, refWords, removedWords, stageWords, stepWords } from './refs.js';
+import { lineWords, refWords, stageWords, stepWords } from './refs.js';
 
 /** A warning the author answers: one of the options, with a reason when `needsReason`. */
 export interface Question { key: string; options: string[]; needsReason: boolean; answer?: Answer }
@@ -66,7 +66,7 @@ export function masterChecks(doc: MasterDoc): Problem[] {
     if (placed && !s.roomTypes.length) error(`${path}.roomTypes`, `Stage ${s.name}: choose the rooms this stage may run in (an area or a room of master data, in the stage settings)`, 'TA-11');
     for (const u of s.uses) {
       const pi = doc.stages.findIndex((x) => x.key === u);
-      if (pi < 0) error(`${path}.uses`, `${removedWords(u)} is no longer a stage: untick it under "Uses the intermediate of"`);
+      if (pi < 0) error(`${path}.uses`, `${stageWords(doc, u)} is no longer a stage: untick it under "Uses the intermediate of"`);
       else if (pi >= si) error(`${path}.uses`, `${stageWords(doc, u)} is not an earlier stage`);
       else if (!doc.stages[pi]!.produces) error(`${path}.uses`, `Stage ${doc.stages[pi]!.name} produces no intermediate`);
     }
@@ -98,6 +98,17 @@ export function masterChecks(doc: MasterDoc): Problem[] {
         const unit = typeof v === 'object' && 'unit' in v ? v.unit : typeof v === 'string' && bs?.kind === 'quantity' ? QUANTITY.exec(v)?.[3] : undefined;
         const wrong = !why && unit !== undefined ? unitKindProblem(block, name, st.settings, unit) : null;
         if (wrong) error(`${p}.settings.${name}`, wrong, 'TA-01');
+      }
+      // Screen round part 3 (2 Dec 2026, port of the Tablets fix): a weighing of a line adjusted for the lot takes its
+      // adjusted quantity: the plain batch quantity would weigh it unadjusted.
+      if (WEIGHED_BLOCKS.includes(block.id)) for (const bs of block.settings.filter((x) => x.kind === 'quantity')) {
+        const v = st.settings[bs.name];
+        const line = typeof v === 'object' && v !== null && 'formula' in v && !v.adjusted ? doc.formula.find((l) => l.key === v.formula) : undefined;
+        const why = line && plainWhy(line);
+        if (line && why) {
+          const where = `${s.name} › ${stepWords(doc, s, st.key)}`;
+          error(`${p}.settings.${bs.name}`, `${where}: the ${bs.label.toLowerCase()} is the plain batch quantity of ${line.name}, but ${why}: pick "${line.name}, adjusted for the lot" in ${where}`, 'TA-13');
+        }
       }
       // A temperature recorded with optional limits left empty is recorded without a check (the disintegration
       // medium at 37 ± 2 °C, an inlet or forming temperature): a warning, so the author sets them or leaves them knowingly.
@@ -229,6 +240,15 @@ function formulaChecks(doc: MasterDoc, out: Problem[], error: (path: string, mes
     if (!r.ok) error(a ? `${p}.adjust` : p, r.message, 'TA-13');
   });
   calculationChecks(doc, out);
+}
+
+// The weighing blocks (MMS dispenses for them, shared/engine/dispense.ts WEIGHED).
+const WEIGHED_BLOCKS = ['weigh'];
+/** Why a formula line is weighed adjusted for the lot, in words; undefined when it has no adjustment. */
+function plainWhy(l: FormulaLine): string | undefined {
+  const a = l.adjust;
+  return !a ? undefined : a.potency ? "the line is adjusted for the lot's assay" : a.content ? "the line is adjusted for the lot's content"
+    : a.salt ? 'the line is adjusted by its salt factor' : a.overage ? 'the line has an overage' : undefined;
 }
 
 const quantityOf = (text: string | undefined) => { const m = QUANTITY.exec(text ?? ''); const u = m && findUnit(m[3] ?? ''); return m && u ? { v: new Dec(m[1]!), u, text: text! } : undefined; };
