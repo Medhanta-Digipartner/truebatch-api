@@ -140,7 +140,7 @@ function fullApi(): MasterDoc {
   const doc = api();
   doc.header.intermediate = true;
   Object.assign(doc.formula[0]!, {
-    density: '1.10', recovered: { materialItemId: 'mat-ksm-r', code: 'MAT-001-R', name: 'Examplol acid, recovered' },
+    density: '1.10', carriesRetest: true, recovered: { materialItemId: 'mat-ksm-r', code: 'MAT-001-R', name: 'Examplol acid, recovered' },
     adjust: {
       salt: { from: { name: 'Examplol hydrochloride', mw: '399.9', moleculesPerUnit: 1, hydrateOrSolvate: true, charge: 1 }, to: { name: 'Examplol base', mw: '363.4', moleculesPerUnit: 2, hydrateOrSolvate: true, charge: 2 }, factor: '1.1004' },
       potency: { basis: 'dried', standardIs: 'anhydrous', assayExpressedAs: 'anhydrous substance', potencyAs: 'parent', assayAbove100: 'treat as 100' },

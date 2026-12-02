@@ -173,8 +173,9 @@ export function inLotUnit(q: Q, lotUnit: string): Dec | null {
 /**
  * TA-27: the retest date, worked out, never typed: the end of the month before the date of manufacture + the master's
  * retest period (as T27's "month before"); TA-25: never later than the date (retest or expiry, whichever first) of a lot
- * of the API itself or of a starting material (the key input) used in the batch, a blend's or a reprocessing's, whatever
- * its item code (screen round S1-2: a blend of API-PCM lots into a new grade code got a fresh 36 months). The date of
+ * used in the batch of the API itself, or of a formula line the master marks as a finished API whose retest date
+ * carries (carriesRetest: a blend or a reprocessing into another grade code, screen round S1-2). A synthesis from a key
+ * starting material or a crude intermediate is not capped by their dates (ICH Q7). The date of
  * manufacture is the plant-time date the batch's first step started; none before. As output_lot_v1 (db/migrations/0042).
  * `lot`: the lot whose date it is, when that comes before the retest period's end.
  */
@@ -186,7 +187,7 @@ export function retestOf(doc: MasterDoc, steps: readonly StepView[], manufacture
     const st = doc.stages[v.key.stage]?.steps[v.key.step];
     const line = st && lineOf(doc, st);
     const until = v.values['lot.expiry'];
-    const counts = line && (line.materialItemId === doc.header.productItemId || line.role === 'starting material');
+    const counts = line && (line.materialItemId === doc.header.productItemId || line.carriesRetest === true);
     return counts && typeof until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(until) ? [{ until, lot: String(v.values.lot ?? '').trim(), code: line.code }] : [];
   }).sort((a, b) => a.until.localeCompare(b.until));
   const first = lots[0];

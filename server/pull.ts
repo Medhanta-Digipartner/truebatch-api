@@ -95,7 +95,7 @@ export async function pullLot(app: FastifyInstance, doc: MasterDoc, st: Step, bl
   const source: Source = { from: 'mms', asOf: l.dataAsOf, shown: `MMS lot ${lot}: ${l.status}, expiry ${l.expiryDate ?? '—'}, retest ${l.retestDate ?? '—'}, QC report ${l.qcReportRef ?? '—'}` };
   const out: Pulled = { source, values: {}, sources: {}, problems, cleared: [] };
   // The lot's date that comes first (retest or expiry), kept with the step as a lot typed by hand keeps its label's:
-  // a blend's retest date is never later than that of the API or starting-material lots in it (TA-25).
+  // a blend's retest date is never later than that of the API lots in it (TA-25).
   const until = [l.retestDate, l.expiryDate].filter((d): d is string => !!d).sort()[0];
   if (until && block.fields.some((f) => f.kind === 'lot')) {
     const f = block.fields.find((x) => x.kind === 'lot')!;

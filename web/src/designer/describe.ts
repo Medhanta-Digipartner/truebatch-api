@@ -91,7 +91,7 @@ export function describeMaster(doc: MasterDoc, units?: Units, { items = false } 
       ...(h.dispensingRooms?.length ? [{ key: 'dispensing', text: `Weighed in the dispensing rooms ${h.dispensingRooms.join(', ')}.` }] : []),
     ] },
     { key: 'formula', title: 'Formula', lines: doc.formula.map((l) => ({ key: l.key,
-      text: `${l.name} (${l.code}), ${l.role} in ${doc.stages.find((s) => s.key === l.stage)?.name ?? l.stage}: ${formulaText(l)}${l.mw ? `; MW ${l.mw} g/mol` : ''}${l.density ? `; density ${l.density} kg/L` : ''}${l.recovered ? `; may be charged recovered: ${l.recovered.name} (${l.recovered.code})` : ''}${adjustText(l)}.` })) },
+      text: `${l.name} (${l.code}), ${l.role} in ${doc.stages.find((s) => s.key === l.stage)?.name ?? l.stage}: ${formulaText(l)}${l.mw ? `; MW ${l.mw} g/mol` : ''}${l.density ? `; density ${l.density} kg/L` : ''}${l.recovered ? `; may be charged recovered: ${l.recovered.name} (${l.recovered.code})` : ''}${l.carriesRetest ? '; a finished API lot: its retest date carries to the batch' : ''}${adjustText(l)}.` })) },
   ];
   return [
     ...top,

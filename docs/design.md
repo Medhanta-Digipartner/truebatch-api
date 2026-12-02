@@ -32,8 +32,9 @@ and size), not the Batchwright way.
   a formula line in units (drums expected) is the line's count; a copy to a new batch size scales neither counts nor
   the nominal fill per container (notBatch 'container').
 - **Retest date** (TA-27): the end of the month before the date of manufacture + the retest period, never typed;
-  never later than the date of a lot of the API itself, or of the starting material whatever its item code, used in
-  the batch (a blend, a reprocessing, TA-25), with the lot named. On the batch screen, the record and `output_lot_v1`.
+  never later than the date of a lot used in the batch of the API itself, or of a starting material the master marks
+  as a finished API whose retest date carries (a blend or a reprocessing into another grade code, TA-25), with the lot
+  named. A key starting material or a crude intermediate of a synthesis does not cap it (ICH Q7). On the batch screen, the record and `output_lot_v1`.
 - **Views**: `batch_fact_v1` gives the net kg packed (`good_quantity`, `good_unit` kg) and its yield from the last stage
   yield; `material_use_v1` counts weighings, liquids charged, the wash of each isolation load (its wash lot and
   quantity, `0027`), the eluent of each column portion (its eluent lot and portion volume, pooled or rejected, `0033`)

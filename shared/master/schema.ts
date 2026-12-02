@@ -114,6 +114,10 @@ export const lineSchema = z.object({
   // TA-24: a solvent the master allows to be charged recovered too: the recovered material of master data (its own
   // code, tested and released in MMS); the step takes a lot of either, and solvent sent to recovery becomes a lot of it.
   recovered: z.object({ materialItemId: z.string().min(1).max(100), code: text(), name: text() }).strict().optional(),
+  // TA-25 (lead, screen round S1-2): a starting material that is a finished API (a blend or a reprocessing of released
+  // API lots, whatever their item code): the earliest retest or expiry date of its lots used caps the batch's retest
+  // date. Off by default: a synthesis from a key starting material or a crude intermediate is not capped (ICH Q7).
+  carriesRetest: z.literal(true).optional(),
   // Settings of the adjustment templates, applied in this order: T11 salt factor, T9 potency or T18 content, T16 overage.
   adjust: z.object({
     // `factor`: the salt factor as written; only checked against the molecular weights, never used.

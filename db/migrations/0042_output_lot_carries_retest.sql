@@ -1,7 +1,9 @@
 -- Screen round S1-2 (2 Dec 2026, TA260032: a blend of API-PCM lots retesting Sep-Nov 2028 into the new grade code
--- API-PCMK got a retest date of 30 Nov 2029): TA-25 also takes the lots of the formula's starting material (the key
--- input of its stage), whatever its item code, not only lots of the API itself: the retest date is never later than the
--- earliest retest or expiry date of those lots (shared/engine/stock.ts retestOf). Every column as 0041, in the same
+-- API-PCMK got a retest date of 30 Nov 2029): TA-25 also takes the lots of a formula line the master marks as a
+-- finished API whose retest date carries (carriesRetest: a blend or a reprocessing into another grade code), not only
+-- lots of the API itself: the retest date is never later than the earliest retest or expiry date of those lots
+-- (shared/engine/stock.ts retestOf). A line without the mark (a key starting material, a crude intermediate) does not
+-- cap it (ICH Q7), so no master without the mark gives another date than 0041. Every column as 0041, in the same
 -- order (create or replace keeps the grants the platform's set_link gave).
 
 do $$
@@ -37,8 +39,8 @@ left join lateral (
       order by x.key, y.id desc) q) end) is not null
   ) c where (c.r->'net'->>'ok')::boolean
 ) p on true
--- TA-25: the earliest retest or expiry date of the lots of this API, or of a starting material (the key input) whatever
--- its item code, used in the batch (a blend, a reprocessing).
+-- TA-25: the earliest retest or expiry date of the lots of this API, or of a line marked carriesRetest, used in the
+-- batch (a blend, a reprocessing).
 left join lateral (
   select min((x.payload->'values'->>'lot.expiry')::date) as until
   from step_events x
@@ -46,7 +48,7 @@ left join lateral (
                 where jsonb_typeof(z.value) = 'object' and z.value ? 'formula' limit 1) fl on true
   join lateral (select l from jsonb_array_elements(v.doc->'formula') l where l->>'key' = fl.k) line on true
   where x.batch_id = b.id and x.payload->'values' ? 'lot.expiry'
-    and (line.l->>'materialItemId' = v.doc->'header'->>'productItemId' or line.l->>'role' = 'starting material')
+    and (line.l->>'materialItemId' = v.doc->'header'->>'productItemId' or line.l->>'carriesRetest' = 'true')
     and (x.payload->'values'->>'lot.expiry') ~ '^\d{4}-\d{2}-\d{2}$'
 ) api on true
 union all

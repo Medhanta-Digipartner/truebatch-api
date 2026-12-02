@@ -856,11 +856,11 @@ describe('the views TrueBatch publishes', () => {
     expect((await lots())[0]).toMatchObject({ retest_on: '2028-03-31' });
   });
 
-  it('TA-25 screen round S1-2: a blend of lots of another API into a new grade code, and a reprocessing of one lot, retest no later than the earliest starting-material lot; a reagent lot does not count', async () => {
+  it('TA-25 screen round S1-2: a flagged blend of lots of another API into a new grade code is capped by its earliest lot; an unflagged synthesis from a key starting material and a reagent lot are not; the same-item reprocess as before', async () => {
     const [u] = await t.owner<{ id: number }[]>`select id::int from users order by id limit 1`;
-    const batch = async (no: string, starting: string[], reagent?: string) => {
+    const batch = async (no: string, starting: string[], reagent?: string, o: { carries?: boolean; item?: string } = {}) => {
       const doc = { header: { productCode: 'API-9K', productItemId: 'mat-api9k', productName: 'Lot test API, grade K', retestMonths: 36 },
-        formula: [...starting.map((_, i) => ({ key: `sm${i}`, materialItemId: 'mat-api9', code: 'API-9', name: 'Lot test API', role: 'starting material' })),
+        formula: [...starting.map((_, i) => ({ key: `sm${i}`, materialItemId: o.item ?? 'mat-api9', code: 'API-9', name: 'Lot test API', role: 'starting material', ...(o.carries ? { carriesRetest: true } : {}) })),
           { key: 'aid', materialItemId: 'mat-aid', code: 'MAT-AID', name: 'Process aid', role: 'reagent' }],
         stages: [{ key: 'blend', steps: [...starting.map((_, i) => ({ key: `w${i}`, block: { id: 'weigh', version: 1 }, settings: { target: { formula: `sm${i}` } } })),
           { key: 'aid', block: { id: 'weigh', version: 1 }, settings: { target: { formula: 'aid' } } }] }] };
@@ -875,10 +875,13 @@ describe('the views TrueBatch publishes', () => {
       return r!.retest_on as string;
     };
     // Manufactured 1 Dec 2026 + 36 months: 30 Nov 2029, unless a lot of the starting material (API-9) comes first.
-    expect(await batch('LOT-K1', ['2028-11-22', '2028-09-30', '2028-10-31'])).toBe('2028-09-30');
-    expect(await batch('LOT-K2', ['2028-06-30'])).toBe('2028-06-30');
+    expect(await batch('LOT-K1', ['2028-11-22', '2028-09-30', '2028-10-31'], undefined, { carries: true })).toBe('2028-09-30');
+    // Not flagged: a key starting material of a synthesis does not cap the API's retest date (ICH Q7).
+    expect(await batch('LOT-K2', ['2027-06-30'])).toBe('2029-11-30');
+    // The same item as the product (a reprocessing of one lot of the API itself): capped, flag or not, as before.
+    expect(await batch('LOT-K3', ['2028-06-30'], undefined, { item: 'mat-api9k' })).toBe('2028-06-30');
     // A reagent's lot (a process aid) is not a lot of the API blended or reprocessed.
-    expect(await batch('LOT-K3', ['2030-06-30'], '2027-01-31')).toBe('2029-11-30');
+    expect(await batch('LOT-K4', ['2030-06-30'], '2027-01-31', { carries: true })).toBe('2029-11-30');
   });
 
   it('TA-25 loop round 5 (TA260019 read "QC report —" in MMS): output_lot_v1 gives the CoA number QC approved the batch with; none before, none on a recovered solvent', async () => {

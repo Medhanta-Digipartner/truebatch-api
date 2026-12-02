@@ -214,6 +214,7 @@ function formulaChecks(doc: MasterDoc, out: Problem[], error: (path: string, mes
     if ((l.eq === undefined) === (l.quantity === undefined)) return void error(p, `${l.name}: give its quantity or its equivalents (one of them)`, 'TA-01');
     if (l.quantity !== undefined && !l.unit) return void error(`${p}.unit`, `${l.name}: give the unit of its quantity`, 'TA-01');
     if (l.role === 'starting material' && !(l.quantity && l.unit === 'kg')) error(p, `The starting material ${l.name} is the key input of its stage: give its quantity in kg`, 'TA-01');
+    if (l.carriesRetest && l.role !== 'starting material') error(`${p}.carriesRetest`, `${l.name} is not a starting material: only a finished API blended or reprocessed carries its retest date`, 'TA-25');
     if (l.eq !== undefined && !l.mw) error(`${p}.mw`, `${l.name} is charged by equivalents: give its molecular weight (g/mol)`, 'TA-13');
     if (l.unit === 'L' && l.eq !== undefined && !l.density) error(`${p}.density`, `${l.name} is charged by equivalents as a volume: give its density (kg/L)`, 'TA-13');
     const k = l.eq !== undefined ? keyInput(doc, l.stage) : undefined;

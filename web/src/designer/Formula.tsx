@@ -72,7 +72,7 @@ export function FormulaTable({ doc, onChange, md, masters, selected, onSelect, p
                         {HOW.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
                       {!['kg', 'L', 'units'].includes(how) && <span className="cell-sub">{key ? `of ${key.name}` : 'the stage has no key input'}</span>}</td>
                     <td className="nowrap num">{qtyText(lineQuantity(doc, [], HERE, l, false, {}))}</td>
-                    <td><button type="button" className="link dark" onClick={(e) => { e.stopPropagation(); onSelect(i); }}>{adjustSummary(l.adjust)}</button></td>
+                    <td><button type="button" className="link dark" onClick={(e) => { e.stopPropagation(); onSelect(i); }}>{adjustSummary(l.adjust)}</button>{l.carriesRetest && <span className="cell-sub">retest date carries</span>}</td>
                     <td><Decimal label={`Molecular weight of ${l.name}`} placeholder="—" value={l.mw} onChange={(v) => put(i, opt(l, 'mw', v))} /></td>
                     <td><Decimal label={`Density of ${l.name}`} placeholder="—" value={l.density} onChange={(v) => put(i, opt(l, 'density', v))} /></td>
                     <td><Order index={i} count={lines.length} what={l.name} onMove={(by) => set(move(lines, i, by))} onRemove={() => { set(lines.filter((_, j) => j !== i)); onSelect(undefined); }} /></td>
@@ -179,6 +179,17 @@ function AdjustPanel({ line, md, onChange, problems, onAnswer }: { line: Formula
           </fieldset>
         </>
       ) : null}
+      {/* TA-25 (screen round S1-2): a starting material that is a finished API (a blend, a reprocessing): its lots' retest date carries. */}
+      {(line.role === 'starting material' || line.carriesRetest) && (
+        <fieldset className="checklist">
+          <legend>Retest date</legend>
+          <label className="check"><input type="checkbox" checked={!!line.carriesRetest} onChange={(e) => {
+            const { carriesRetest: _, ...rest } = line;
+            onChange(e.target.checked ? { ...rest, carriesRetest: true } : rest);
+          }} />Finished API lot (blend/reprocess): its retest date carries to the batch</label>
+          <span className="muted small">The batch's retest date is then never later than the earliest retest or expiry date of the lots of {line.name} used. Leave it off for a key starting material or a crude intermediate (a synthesis).</span>
+        </fieldset>
+      )}
       {/* TA-24: a solvent the master allows to be charged recovered too (its own material, tested and released in MMS). */}
       {line.role === 'solvent' && (
         <fieldset className="checklist">
