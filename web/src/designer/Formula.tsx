@@ -5,7 +5,7 @@ import { useState } from 'react';
 import type { MasterData, MasterRow } from '../api-designer.js';
 import type { Problem } from '../../../shared/master/checks.js';
 import { keyInput, lineQuantity } from '../../../shared/engine/index.js';
-import { lineUse, ROLES, sharedMaterial, type FormulaLine, type MasterDoc, type Step } from '../../../shared/master/schema.js';
+import { lineName, lineUse, ROLES, sharedMaterial, type FormulaLine, type MasterDoc, type Step } from '../../../shared/master/schema.js';
 import { lineUnit, UNIT_STEPS } from '../../../shared/master/kinds.js';
 import { AnswerBox, type OnAnswer } from './CheckPanel.js';
 import { move, newKey, qtyText, stageWords, withoutLine } from './model.js';

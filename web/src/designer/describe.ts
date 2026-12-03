@@ -29,11 +29,14 @@ function adjustText(l: FormulaLine): string {
   return `; at dispensing ${out.join(', then ')}`;
 }
 
+/** A count with its word, singular for one (screen round 3 Dec 2026: "the dispensing rooms RM-301" for one room). */
+export const counted = (n: number | string | undefined, one: string, many = `${one}s`) => `${n ?? '?'} ${Number(n) === 1 ? one : many}`;
+
 /** A hold time in hours, and in days when it is whole days of two or more: "720 hours (30 days)". */
-const holdText = (h: number | undefined) => (h === undefined ? '(not set)' : `${h} hours${h >= 48 && h % 24 === 0 ? ` (${h / 24} days)` : ''}`);
+const holdText = (h: number | undefined) => (h === undefined ? '(not set)' : `${counted(h, 'hour')}${h >= 48 && h % 24 === 0 ? ` (${h / 24} days)` : ''}`);
 
 function stageText(doc: MasterDoc, s: Stage): string {
-  const kind = s.kind === 'preparation' ? 'A preparation' : s.kind === 'sub-batch' ? `Done in ${s.count ?? '?'} sub-batches` : 'A stage';
+  const kind = s.kind === 'preparation' ? 'A preparation' : s.kind === 'sub-batch' ? `Done in ${counted(s.count, 'sub-batch', 'sub-batches')}` : 'A stage';
   const uses = s.uses.map((k) => doc.stages.find((x) => x.key === k)).map((x, n) => (x ? `${x.produces?.name ?? x.name} from ${x.name}` : goneWords(doc, 'stage', s.uses[n]!)));
   return [`${kind}, the responsibility of the ${s.role || '(role not set)'}.`,
     `Machine types: ${s.machineTypes.join(', ') || 'any'}. Rooms: ${s.roomTypes.join(', ') || 'any'}.`,
@@ -60,10 +63,10 @@ export function stepText(doc: MasterDoc, t: Step, j: number, units?: Units): str
   };
   const loose = b.settings.filter((s) => !slots.has(s.name) && t.settings[s.name] !== undefined).map((s) => `${s.label.replace(/ \(formula line\)$/, '')}: ${shown(s.name)}.`);
   const calcs = b.calcs.map((c) => sentenceText(doc, b, t.settings, sentence(b, c)));
-  const flow = t.flow.kind === 'repeat-until' ? `Repeated until the check "${b.calcs.find((c) => c.name === ((t.flow.kind === 'repeat-until' && t.flow.stop) || b.stop))?.label ?? '(not chosen)'}" passes, at most ${t.flow.maxRounds ?? '?'} rounds${t.everyMinutes ? `, a round every ${t.everyMinutes} minutes` : ''}.`
+  const flow = t.flow.kind === 'repeat-until' ? `Repeated until the check "${b.calcs.find((c) => c.name === ((t.flow.kind === 'repeat-until' && t.flow.stop) || b.stop))?.label ?? '(not chosen)'}" passes, at most ${counted(t.flow.maxRounds, 'round')}${t.everyMinutes ? `, a round every ${counted(t.everyMinutes, 'minute')}` : ''}.`
     : t.flow.kind === 'optional-with-reason' ? 'Optional: it may be skipped with a reason.' : t.flow.kind === 'qa-hold' ? 'QA hold: QA releases it before the next step.' : '';
   // A round time on a step that does not repeat is still shown (the repeat-until sentence says it otherwise).
-  const every = t.everyMinutes && t.flow.kind !== 'repeat-until' ? `A round every ${t.everyMinutes} minutes.` : '';
+  const every = t.everyMinutes && t.flow.kind !== 'repeat-until' ? `A round every ${counted(t.everyMinutes, 'minute')}.` : '';
   // A step by its title as on the floor (with its material's name and code), never its internal key.
   const steps = doc.stages.find((s) => s.steps.includes(t))?.steps ?? [];
   const after = steps.findIndex((x) => x.key === t.orderAfter);
@@ -71,8 +74,8 @@ export function stepText(doc: MasterDoc, t: Step, j: number, units?: Units): str
   return [`${j + 1}. ${stepTitle(doc, t)}${t.block.version > 1 ? ` (block version ${t.block.version})` : ''}: ${t.instruction ?? b.instruction}`, ...loose, ...calcs,
     `Signed by the operator${t.checker ? ' and checked by a second person' : ''}${t.waitForCheck ? '; the next step waits for the check' : ''}.`,
     t.training ? neededText(t.training, t.checker) : '',
-    t.critical ? 'Critical step.' : '', t.minMinutes ? `Takes at least ${t.minMinutes} minutes.` : '', flow, every,
-    t.everyMinutesLater ? `After ${t.everyMinutesLater.afterMinutes} minutes, a round every ${t.everyMinutesLater.everyMinutes} minutes.` : '',
+    t.critical ? 'Critical step.' : '', t.minMinutes ? `Takes at least ${counted(t.minMinutes, 'minute')}.` : '', flow, every,
+    t.everyMinutesLater ? `After ${counted(t.everyMinutesLater.afterMinutes, 'minute')}, a round every ${counted(t.everyMinutesLater.everyMinutes, 'minute')}.` : '',
     t.onlyIf ? `Done only when the batch size is ${limitText(t.onlyIf.limit)}; otherwise left out.` : '',
     t.orderAfter ? `Order-critical: after step ${after < 0 ? goneWords(doc, 'step', `${doc.stages.find((x) => x.steps.includes(t))?.key ?? ''}/${t.orderAfter}`) : `${after + 1}. ${stepTitle(doc, steps[after]!)}`}.` : ''].filter(Boolean).join(' ');
 }
@@ -89,7 +92,7 @@ export function describeMaster(doc: MasterDoc, units?: Units, { items = false } 
       { key: 'batch', text: `Batch size ${grouped(h.batchSize)} kg of API expected.` },
       { key: 'retest', text: `Retest period ${h.retestMonths} months from the date of manufacture.` },
       ...(h.intermediate ? [{ key: 'intermediate', text: 'Makes an intermediate that goes to stores.' }] : []),
-      ...(h.dispensingRooms?.length ? [{ key: 'dispensing', text: `Weighed in the dispensing rooms ${h.dispensingRooms.join(', ')}.` }] : []),
+      ...(h.dispensingRooms?.length ? [{ key: 'dispensing', text: `Weighed in the ${h.dispensingRooms.length === 1 ? 'dispensing room' : 'dispensing rooms'} ${h.dispensingRooms.join(', ')}.` }] : []),
     ] },
     { key: 'formula', title: 'Formula', lines: doc.formula.map((l) => ({ key: l.key,
       text: `${l.name} (${l.code}), ${l.role} in ${stageWords(doc, l.stage)}: ${formulaText(l)}${l.mw ? `; MW ${l.mw} g/mol` : ''}${l.density ? `; density ${l.density} kg/L` : ''}${l.recovered ? `; may be charged recovered: ${l.recovered.name} (${l.recovered.code})` : ''}${l.carriesRetest ? '; a finished API lot: its retest date carries to the batch' : ''}${adjustText(l)}.` })) },

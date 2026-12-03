@@ -8,6 +8,7 @@ import { SignError, authenticateSigner, contentHash, sign, type Meaning } from '
 import { BLOCKS } from '../../shared/blocks/index.js';
 import { blocking, finishedApiChecks, finishedApis, masterChecks, type Problem } from '../../shared/master/checks.js';
 import { finenessChecks } from '../../shared/master/places.js';
+import { withItemNames } from '../../shared/master/refs.js';
 import { lineUse, masterSchema, sharedMaterial, type MasterDoc, type MasterState } from '../../shared/master/schema.js';
 import { isHand, type Source } from '../../shared/engine/links.js';
 import { CHANGE_STEPS, approvedChange, namesProduct } from '../links.js';
@@ -125,7 +126,9 @@ export function masterRoutes(app: FastifyInstance, sql: Sql) {
     const id = parseId(req.params.id);
     const v = id === null ? undefined : await masterVersion(sql, id);
     if (!v) return reply.code(404).send({ error: 'not_found' });
-    return { problems: [...masterChecks(v.doc), ...await masterDataChecks(app, sql, v.doc)] };
+    // D11: a line removed before D8 kept its name is named from master data by its item code.
+    const doc = withItemNames(v.doc, await app.master.materials().catch(() => []));
+    return { problems: [...masterChecks(doc), ...await masterDataChecks(app, sql, v.doc)] };
   });
 
   reviewRoutes(app, sql);

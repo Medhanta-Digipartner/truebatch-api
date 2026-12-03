@@ -195,6 +195,31 @@ export const sharedMaterial = (doc: Pick<MasterDoc, 'formula'>, l: Pick<FormulaL
 /** Every material a step may name: the formula lines. */
 export const materialLines = (doc: MasterDoc): FormulaLine[] => doc.formula;
 
+const PLACE_WORDS: Record<string, string> = { intragranular: 'intragranular', extragranular: 'extragranular', binder: 'binder solution', coating: 'coating', shell: 'shell' };
+/**
+ * Screen round 3 Dec 2026 (D12): what tells a line from another line of the same name (its stage: "Crystallisation"), for lists and titles where both appear; '' when no other line has its name. As a last resort its
+ * place in the list ("line 3").
+ */
+export function lineQualifier(doc: MasterDoc, key: string): string {
+  type Loose = { key: string; name: string; place?: string; layer?: number; stage?: string };
+  const all = materialLines(doc) as unknown as Loose[];
+  const i = all.findIndex((l) => l.key === key);
+  const me = all[i];
+  if (!me) return '';
+  const twins = all.filter((x) => x.key !== key && x.name === me.name);
+  if (!twins.length) return '';
+  const layer = (x: Loose) => (x.place !== 'coating' ? x.layer : undefined);
+  const parts: string[] = [];
+  const stageName = (k: string) => doc.stages.find((s) => s.key === k)?.name ?? k;
+  if (me.stage && twins.some((t) => t.stage !== me.stage)) parts.push(stageName(me.stage));
+  if (layer(me) !== undefined && twins.some((t) => layer(t) !== layer(me))) parts.push(`layer ${layer(me)}`);
+  if (me.place && twins.some((t) => t.place !== me.place)) parts.push(me.place === 'coating' && me.layer ? `coating layer ${me.layer}` : PLACE_WORDS[me.place] ?? me.place);
+  else if (me.place === 'coating' && me.layer && twins.some((t) => t.layer !== me.layer)) parts.push(`coating layer ${me.layer}`);
+  return parts.length ? parts.join(', ') : `line ${i + 1}`;
+}
+/** A line's name, with what tells it from another line of the same name (lineQualifier): "Methanol (Crystallisation)". */
+export const lineName = (doc: MasterDoc, l: { key: string; name: string }): string => { const q = lineQualifier(doc, l.key); return q ? `${l.name} (${q})` : l.name; };
+
 const formulaKey = (v: unknown) => (typeof v === 'object' && v !== null && 'formula' in v ? (v as { formula: string }).formula : undefined);
 /**
  * The formula line (its key) a step takes its material from: its setting that names one. An isolation load's wash is a

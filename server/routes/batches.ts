@@ -17,7 +17,7 @@ import { blocking, masterChecks } from '../../shared/master/checks.js';
 import type { MasterDoc } from '../../shared/master/schema.js';
 import { Dec } from '../../shared/templates/index.js';
 import {
-  ACTIONS, BATCH_ACTIONS, NOTE_ACTIONS, NOTE_EVENTS, CERTIFICATE, retestOf, retestWhy, DEVIATION_DONE, LINK_OF, MATERIAL_USE, batchRefusal, filedKey, inLotUnit, issuedLots, returnProblems, returnsOf, usedQuantity, usesOfLot, takenFromMms, stepLabel, stepPlace, stepTitle, handFields, isHand, batchView, doneProblems, limitedMissing, evaluate, lateItems, openSteps, parseKey, readValue, refusal, review, timers,
+  lotLeftRefusal, issuedTyped, ACTIONS, BATCH_ACTIONS, NOTE_ACTIONS, NOTE_EVENTS, CERTIFICATE, retestOf, retestWhy, DEVIATION_DONE, LINK_OF, MATERIAL_USE, batchRefusal, filedKey, inLotUnit, issuedLots, returnProblems, returnsOf, usedQuantity, usesOfLot, takenFromMms, stepLabel, stepPlace, stepTitle, handFields, isHand, batchView, doneProblems, limitedMissing, evaluate, lateItems, openSteps, parseKey, readValue, refusal, review, timers,
   trainingCheck, trainingTyped, undoRefusal, outOfLimitsChange, fieldLabel, coaText, isPick, currentValues, endsTheRounds, inProcessText, keyId, labRequestId, labAsked, labTests, ipcCodes, requestRound, type Training,
   anotherClearance, clearsRoom, roomLines, roomNotCleared, roomOfValue, chargeLots, chargeLotRefusal,
   type Action, type BatchAction, type BatchEvent, type DeviationStatus, type LinkState, type Source, type StageView, type Stored, type StepEvent, type StepKey, type StepView, type Timer, type Value,
@@ -431,12 +431,10 @@ async function stockProblem(app: FastifyInstance, tx: Tx, l: LoadedBatch, v: Ste
   if (!want) return null;
   const had = (await lotsLeft(tx, [{ ...r, lotNumber: lot }], { batch: l, step: v.id }, await othersUse(app, [lot], [{ lotNumber: lot, unit }]))).get(lot.toLowerCase());
   if (!had) return null;
-  const { left: available, stock, used, others, all } = had;
+  const available = had.left;
   if (want.lte(available)) return null;
-  const why = available === all ? 'after use in all TrueBatch products'
-    : `${stock} ${unit} in stock less ${used} ${unit} already used in ${app.product.name}${others.gt(0) ? ` and ${others} ${unit} used by the other TrueBatch products` : ''}`;
-  return `Lot ${lot} has ${available} ${unit} available in MMS (${why}): `
-    + `${want} ${unit} cannot be taken from it. ${available.gt(0) ? `Take at most ${available} ${unit}, or another lot.` : 'Take another lot.'}`;
+  // D10 (screen round 3 Dec 2026): said in the unit of the field typed, not the lot's.
+  return lotLeftRefusal(lot, had, unit, (st.block.id === 'pack-material-issue' ? issuedTyped(values) : null) ?? q, q, app.product.name);
 }
 
 /** The quantity a weighing step weighs: its target as worked out, else its formula line's batch quantity before any adjustment. */
