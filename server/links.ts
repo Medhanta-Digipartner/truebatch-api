@@ -75,7 +75,8 @@ const word = (x: string) => new RegExp(`(^|[^a-z0-9])${x.toLowerCase().replace(/
  * names no product (QMS publishes the word "none" when "None" is ticked). */
 export function namesProduct(c: ChangeRead, product: { productCode: string; productName: string }): 'yes' | 'no' | 'none' {
   const p = c.products?.trim().toLowerCase();
-  if (!p || p === 'none') return 'none';
+  // ASSURE publishes the text 'none' when "Not product-specific" ("None") is ticked: it names no product (P-1, D-26).
+  if (!p || p === 'none' || p === 'not product-specific') return 'none';
   return [product.productCode, product.productName].some((x) => x.trim() && word(x.trim()).test(p)) ? 'yes' : 'no';
 }
 export const qmsClient = (l: Link) => ({
