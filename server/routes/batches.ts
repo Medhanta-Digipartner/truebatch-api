@@ -17,7 +17,7 @@ import { blocking, masterChecks } from '../../shared/master/checks.js';
 import type { MasterDoc } from '../../shared/master/schema.js';
 import { Dec } from '../../shared/templates/index.js';
 import {
-  lotLeftRefusal, issuedTyped, ACTIONS, BATCH_ACTIONS, NOTE_ACTIONS, NOTE_EVENTS, CERTIFICATE, retestOf, retestWhy, DEVIATION_DONE, LINK_OF, MATERIAL_USE, batchRefusal, filedKey, inLotUnit, issuedLots, returnProblems, returnsOf, usedQuantity, usesOfLot, takenFromMms, stepLabel, stepPlace, stepTitle, handFields, isHand, batchView, doneProblems, limitedMissing, evaluate, lateItems, openSteps, parseKey, readValue, refusal, review, timers,
+  lotLeftRefusal, issuedTyped, ACTIONS, BATCH_ACTIONS, NOTE_ACTIONS, NOTE_EVENTS, CERTIFICATE, retestOf, retestWhy, DEVIATION_DONE, LINK_OF, MATERIAL_USE, batchRefusal, filedKey, inLotUnit, issuedLots, returnProblems, returnsOf, usedQuantity, usesOfLot, takenFromMms, stepLabel, stepPlace, stepTitle, handFields, isHand, batchView, doneProblems, limitedMissing, evaluate, lateItems, timerNotes, openSteps, parseKey, readValue, refusal, review, timers,
   trainingCheck, trainingTyped, undoRefusal, outOfLimitsChange, fieldLabel, coaText, isPick, currentValues, endsTheRounds, inProcessText, keyId, labRequestId, labAsked, labTests, ipcCodes, requestRound, type Training,
   anotherClearance, clearsRoom, roomLines, roomNotCleared, roomOfValue, chargeLots, chargeLotRefusal,
   type Action, type BatchAction, type BatchEvent, type DeviationStatus, type LinkState, type Source, type StageView, type Stored, type StepEvent, type StepKey, type StepView, type Timer, type Value,
@@ -641,6 +641,9 @@ export function batchRoutes(app: FastifyInstance, sql: Sql) {
     }
     // A released or rejected batch takes no more step actions and runs no more timers (a terminated one included).
     const decided = bv.status === 'released' || bv.status === 'rejected';
+    // Jan check J-1: once production has approved the record its timers are history (QA's review lists them); before
+    // that, a timer that ran over carries the deviation notes written for it, so the screen shows the note, not "needed".
+    const approved = decided || bv.status === 'production approved' || bv.status === 'QC approved';
     return {
       batch: { ...l.batch, ...bv, deviationsLink: dv.link, contentHash: batchHash(l), actions: BATCH_NAMES.filter((a) => !NOTE_ACTIONS.includes(a) && !batchRefusal(a, bv, req.user!)),
         terminated: l.batchEvents.find((e) => e.payload.terminated) ?? null,
@@ -649,7 +652,11 @@ export function batchRoutes(app: FastifyInstance, sql: Sql) {
         // TA-27: the date of manufacture and the retest date worked out from it (none before the first step starts).
         ...retest(l, steps) },
       // The server time: the screens count timers down on the server clock.
-      now: l.now, master: { id: v!.id, masterId: v!.masterId, versionNo: v!.versionNo, doc: l.doc }, stages, timers: decided ? [] : timers(l.doc, l.events, l.now),
+      now: l.now, master: { id: v!.id, masterId: v!.masterId, versionNo: v!.versionNo, doc: l.doc }, stages,
+      timers: approved ? [] : timers(l.doc, l.events, l.now).map((t) => {
+        const notes = t.state === 'late' ? timerNotes(l.events, t).map((e) => e.id) : [];
+        return notes.length ? { ...t, notes } : t;
+      }),
       steps: steps.map((s) => {
         const { events, replaced: _, ...current } = s;
         return {
